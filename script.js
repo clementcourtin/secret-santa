@@ -32,6 +32,11 @@ const REVEAL_DURATION = 3000;
 const CONFIRM_DURATION = 3000;
 
 let tirage = {};
+let tirageChain = false;
+
+document.getElementById("recapBtn").addEventListener("click", () => {
+  downloadRecap({ pairs: Object.entries(tirage), chain: tirageChain, label: "Tirage sur un seul téléphone" });
+});
 
 /* ---------- Stockage local (protégé : peut être indisponible) ---------- */
 
@@ -317,6 +322,7 @@ function draw() {
   // On garde le tirage pour le proposer comme « tirage précédent » l'an prochain
   storageSet(STORAGE_LAST_DRAW, { year: new Date().getFullYear(), draw: tirage });
 
+  tirageChain = options.singleChain;
   chainHint.classList.toggle("hidden", !options.singleChain);
   startSecretMode(parsed.groupes.flat().map(p => parsed.nameMap[p]));
 

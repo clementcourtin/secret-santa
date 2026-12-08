@@ -56,6 +56,7 @@
         <span>Qui as-tu pioché les années précédentes&nbsp;?</span>
         <input type="text" id="playerPrev" maxlength="200" placeholder="Ex. Tom, Léa (facultatif)">
         <small>Séparez les prénoms par des virgules. Tu ne retomberas pas sur eux.</small>
+        <small id="prevPrefilled" class="prefilled hidden">Rempli d'après tes tirages des années précédentes sur ce téléphone.</small>
       </label>
       <label id="hostOnlyRow" class="option hidden">
         <span class="option-text">
@@ -90,6 +91,12 @@
         <strong class="roomCode invite-code"></strong>
         <button type="button" id="shareBtn" class="btn-secondary">Partager le lien</button>
       </div>
+    </div>
+
+    <div id="templateBox" class="lastYear hidden">
+      <span id="templateText"></span>
+      <button type="button" id="templateApply" class="btn-secondary">Reprendre familles, exclusions et options</button>
+      <button type="button" id="templateDismiss" class="btn-text">Non merci</button>
     </div>
 
     <div class="sheet">
@@ -134,6 +141,8 @@
     <p class="hint">Chacun découvre son tirage sur son téléphone.</p>
     <h3 class="list-title">Ont découvert leur tirage <span id="seenCount"></span></h3>
     <ul id="seenList" class="name-list"></ul>
+      <button type="button" class="btn-ghost recapBtn">Télécharger le récapitulatif</button>
+      <p class="hint small-hint">Au cas où quelqu'un oublie : chaque ligne reste masquée tant qu'on ne touche pas «&nbsp;Afficher&nbsp;».</p>
     <button type="button" id="newRoomBtn" class="btn-ghost">Nouvelle partie</button>
       <button type="button" id="deleteRoomBtn" class="btn-text">Supprimer la partie</button>
       <p class="hint small-hint">Une fois que tout le monde a vu son tirage, vous pouvez supprimer la partie du serveur. Chacun garde son résultat sur son téléphone.</p>
@@ -160,6 +169,8 @@
     <div id="hostSeenBlock" class="hidden">
       <h3 class="list-title">Ont découvert leur tirage <span class="seenCount2"></span></h3>
       <ul id="seenList2" class="name-list"></ul>
+      <button type="button" class="btn-ghost recapBtn">Télécharger le récapitulatif</button>
+      <p class="hint small-hint">Au cas où quelqu'un oublie : chaque ligne reste masquée tant qu'on ne touche pas «&nbsp;Afficher&nbsp;».</p>
       <button type="button" id="newRoomBtn2" class="btn-ghost">Nouvelle partie</button>
       <button type="button" id="deleteRoomBtn2" class="btn-text">Supprimer la partie</button>
       <p class="hint small-hint">Une fois que tout le monde a vu son tirage, vous pouvez supprimer la partie du serveur. Chacun garde son résultat sur son téléphone.</p>
@@ -186,6 +197,7 @@
 </footer>
 
 <script src="tirage.js"></script>
+<script src="recap.js"></script>
 <script type="module" src="live.js"></script>
 </body>
 </html>

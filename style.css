@@ -1153,3 +1153,22 @@ input[type="text"].code-input {
   font-size: 13px;
   margin-top: 4px;
 }
+
+.recap-classic {
+  margin-top: 26px;
+  margin-bottom: 6px;
+}
+
+.recapBtn {
+  margin-bottom: 6px;
+}
+
+.prefilled {
+  color: var(--kraft-fonce) !important;
+  font-weight: 600;
+}
+
+#templateBox .btn-text {
+  margin-top: 4px;
+  color: var(--brume);
+}

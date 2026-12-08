@@ -5,7 +5,8 @@
  *
  * Confidentialité : chaque téléphone crée une paire de clés. Le meneur chiffre le
  * résultat de chacun avec la clé publique de son destinataire ; seul le bon téléphone
- * peut le lire. La base ne contient jamais le tirage en clair.
+ * peut le lire. La base ne contient jamais le tirage en clair. Seul le téléphone
+ * du meneur en garde une copie locale, pour le récapitulatif téléchargeable.
  *
  * Structure de la base (rooms/{CODE}) :
  *   host, createdAt, status ("lobby" | "drawn"), hostOnly, drawAt, chain
@@ -213,6 +214,10 @@ async function deleteRoom(btn) {
     return;
   }
   const old = code;
+  try {
+    storage.removeItem(`swapit-live-recap-${old}`);
+    storage.removeItem(`swapit-live-template-${old}`);
+  } catch (e) { /* ignoré */ }
   store.set(HOSTED_KEY, (store.get(HOSTED_KEY) || []).filter(r => r.code !== old));
   leaveRoom();
   await backend.remove(`rooms/${old}`).catch(() => {});
@@ -292,10 +297,36 @@ function showJoinForm(asHost) {
     const current = me();
     $("playerName").value = current?.name || store.get("swapit-live-name") || "";
     $("playerPrev").value = current?.prev || "";
+    const suggestion = current ? "" : previousYearsSuggestion();
+    if (suggestion) $("playerPrev").value = suggestion;
+    $("prevPrefilled").classList.toggle("hidden", !suggestion);
     $("hostOnly").checked = !!room.hostOnly;
     syncHostOnly();
   }
 }
+
+/* ---------- Historique des tirages de ce téléphone ---------- */
+
+const HISTORY_KEY = "swapit-live-history";
+
+function rememberDraw(receiver) {
+  const history = (store.get(HISTORY_KEY) || []).filter(h => h.code !== code);
+  history.push({ code, year: new Date().getFullYear(), giver: me()?.name || "", receiver });
+  store.set(HISTORY_KEY, history.slice(-20));
+}
+
+// Prénoms piochés sur ce téléphone les 3 années précédentes (pas l'année en cours)
+function previousYearsSuggestion() {
+  const year = new Date().getFullYear();
+  const names = (store.get(HISTORY_KEY) || [])
+    .filter(h => h.year < year && h.year >= year - 3)
+    .sort((a, b) => b.year - a.year)
+    .map(h => h.receiver);
+  const seen = new Set();
+  return names.filter(n => !seen.has(normalize(n)) && seen.add(normalize(n))).join(", ");
+}
+
+$("playerPrev").addEventListener("input", () => $("prevPrefilled").classList.add("hidden"));
 
 function syncHostOnly() {
   const hostOnly = $("hostOnly").checked && !$("hostOnlyRow").classList.contains("hidden");
@@ -428,8 +459,89 @@ const config = () => room.config || {};
 const families = () => config().families || {};
 const exclusions = () => config().exclusions || {};
 
+/* ---------- Réglages de la partie précédente (meneur) ---------- */
+
+const TEMPLATE_KEY = "swapit-live-template";
+
+// Enregistré au lancement : familles et exclusions par prénom, plus les options
+function saveTemplate(players) {
+  const fam = families();
+  const nameOf = uid => normalize(players[uid].name);
+  const template = { code, savedAt: Date.now(), families: {}, exclusions: [], options: config().options || {} };
+  Object.keys(players).forEach(uid => { if (fam[uid]) template.families[nameOf(uid)] = fam[uid]; });
+  Object.values(exclusions()).forEach(({ a, b, both }) => {
+    if (players[a] && players[b]) template.exclusions.push({ a: nameOf(a), b: nameOf(b), both: !!both });
+  });
+  store.set(TEMPLATE_KEY, template);
+}
+
+const templateStateKey = () => `swapit-live-template-${code}`;
+
+function renderTemplateBox() {
+  const template = store.get(TEMPLATE_KEY);
+  const state = store.get(templateStateKey());
+  const offer = template && template.code !== code && !state;
+  $("templateBox").classList.toggle("hidden", !offer);
+  if (offer) {
+    const date = new Date(template.savedAt).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
+    $("templateText").textContent = `Vous avez mené une partie le ${date} sur ce téléphone. Les participants seront rangés automatiquement à leur arrivée.`;
+  }
+}
+
+$("templateApply").addEventListener("click", () => {
+  const template = store.get(TEMPLATE_KEY);
+  store.set(templateStateKey(), { applied: true, done: [] });
+  if (template?.options) backend.set(`rooms/${code}/config/options`, template.options);
+  $("templateBox").classList.add("hidden");
+  lastHostRender = "";
+  render();
+});
+
+$("templateDismiss").addEventListener("click", () => {
+  store.set(templateStateKey(), { applied: false });
+  $("templateBox").classList.add("hidden");
+});
+
+// Applique familles et exclusions aux participants reconnus par leur prénom.
+// Chaque réglage n'est appliqué qu'une fois : le meneur peut ensuite le modifier.
+function applyTemplate() {
+  const state = store.get(templateStateKey());
+  const template = store.get(TEMPLATE_KEY);
+  if (!state?.applied || !template) return;
+  const done = new Set(state.done || []);
+  const players = room.players || {};
+  const uidByName = {};
+  Object.entries(players).forEach(([uid, p]) => { uidByName[normalize(p.name)] = uid; });
+  const updates = {};
+
+  Object.entries(template.families || {}).forEach(([name, n]) => {
+    const uid = uidByName[name];
+    const key = `f:${name}`;
+    if (uid && !done.has(key)) {
+      done.add(key);
+      if (!families()[uid]) updates[`config/families/${uid}`] = n;
+    }
+  });
+
+  (template.exclusions || []).forEach(({ a, b, both }) => {
+    const key = `x:${a}|${b}`;
+    if (uidByName[a] && uidByName[b] && !done.has(key)) {
+      done.add(key);
+      const id = `t${Math.random().toString(36).slice(2, 10)}`;
+      updates[`config/exclusions/${id}`] = { a: uidByName[a], b: uidByName[b], both };
+    }
+  });
+
+  if (Object.keys(updates).length) {
+    store.set(templateStateKey(), { applied: true, done: [...done] });
+    backend.update(`rooms/${code}`, updates).catch(() => {});
+  }
+}
+
 function renderHost() {
   renderQr();
+  renderTemplateBox();
+  applyTemplate();
 
   // On ne reconstruit la liste que si quelque chose a changé (évite de perdre le focus)
   const key = JSON.stringify([room.players, room.config, room.hostOnly]);
@@ -648,7 +760,14 @@ $("launchBtn").addEventListener("click", async () => {
     for (const uid of ids) {
       results[uid] = await encryptFor(players[uid].pub, players[draw[uid]].name);
     }
-    draw = null; // le meneur ne garde pas le tirage en mémoire
+    // Copie gardée uniquement sur le téléphone du meneur, pour le récapitulatif
+    store.set(`swapit-live-recap-${code}`, {
+      pairs: ids.map(uid => [players[uid].name, players[draw[uid]].name]),
+      chain: options.singleChain,
+      at: Date.now()
+    });
+    saveTemplate(players);
+    draw = null;
     await backend.update(`rooms/${code}`, {
       results,
       status: "drawn",
@@ -675,6 +794,7 @@ async function startResult() {
     try {
       name = await decryptMine(room.results[backend.uid]);
       store.set(cacheKey, { name });
+      rememberDraw(name);
     } catch (e) {
       showMissed("Tirage illisible", "Ce tirage ne peut être lu que sur le téléphone qui a rejoint la partie.");
       return;
@@ -764,6 +884,20 @@ function burst(target) {
     setTimeout(() => s.remove(), 1200);
   }
 }
+
+/* ---------- Récapitulatif (meneur) ---------- */
+
+document.querySelectorAll(".recapBtn").forEach(btn => {
+  btn.addEventListener("click", () => {
+    const recap = store.get(`swapit-live-recap-${code}`);
+    if (!recap) {
+      btn.textContent = "Récapitulatif indisponible sur ce téléphone";
+      btn.disabled = true;
+      return;
+    }
+    downloadRecap({ pairs: recap.pairs, chain: recap.chain, date: new Date(recap.at), label: `Mode soirée, partie ${code}` });
+  });
+});
 
 /* ---------- Qui a découvert son tirage (meneur) ---------- */
 
