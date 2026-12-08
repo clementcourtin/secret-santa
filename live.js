@@ -66,7 +66,7 @@ const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf)));
 const unb64 = str => Uint8Array.from(atob(str), c => c.charCodeAt(0));
 
 async function getMyKeys() {
-  const key = `swapit-live-keys-${code}`;
+  const key = `swapit-live-keys-${code}-${backend.uid}`;
   let saved = store.get(key);
   if (!saved) {
     const pair = await crypto.subtle.generateKey(ECDH, true, ["deriveKey"]);
@@ -94,7 +94,7 @@ async function encryptFor(pubJwkString, text) {
 }
 
 async function decryptMine(result) {
-  const keys = store.get(`swapit-live-keys-${code}`);
+  const keys = store.get(`swapit-live-keys-${code}-${backend.uid}`);
   if (!keys) throw new Error("no-key");
   const priv = await crypto.subtle.importKey("jwk", keys.priv, ECDH, false, ["deriveKey"]);
   const epk = await crypto.subtle.importKey("jwk", JSON.parse(result.epk), ECDH, false, []);
@@ -669,7 +669,7 @@ async function startResult() {
   if (resultStarted) return;
   resultStarted = true;
 
-  const cacheKey = `swapit-live-result-${code}`;
+  const cacheKey = `swapit-live-result-${code}-${backend.uid}`;
   let name = store.get(cacheKey)?.name;
   if (!name) {
     try {
