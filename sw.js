@@ -1,5 +1,5 @@
 // Pensez à changer ce numéro à chaque mise en ligne d'une nouvelle version
-const CACHE_NAME = 'swapit-cache-v3';
+const CACHE_NAME = 'swapit-cache-v4';
 
 // Chemins relatifs : fonctionnent à la racine d'un domaine comme dans un sous-dossier
 const urlsToCache = [

@@ -158,6 +158,10 @@ h2 {
   font-weight: 600;
 }
 
+#exclusions:empty {
+  display: none;
+}
+
 #groups:empty::before {
   content: "Aucun groupe pour l'instant. Ajoutez-en un pour commencer.";
   display: block;
@@ -187,7 +191,7 @@ h2 {
   margin-bottom: 6px;
 }
 
-input {
+input[type="text"] {
   width: 100%;
   padding: 11px 12px;
   font-family: var(--sans);
@@ -201,17 +205,153 @@ input {
   -webkit-appearance: none;
 }
 
-input::placeholder {
+input[type="text"]::placeholder {
   color: #a5a094;
 }
 
-input:focus-visible {
+input[type="text"]:focus-visible {
   outline: none;
 }
 
-input:focus {
+input[type="text"]:focus {
   border-color: var(--sapin-clair);
   box-shadow: 0 0 0 3px rgba(35, 75, 61, 0.15);
+}
+
+/* ---------- Exclusions et options ---------- */
+
+.subsection {
+  margin-top: 22px;
+  padding-top: 16px;
+  border-top: 1px solid #e6e0d3;
+}
+
+h3 {
+  font-family: var(--serif);
+  font-weight: 400;
+  font-size: 20px;
+  line-height: 1.2;
+  margin: 0 0 4px;
+  color: var(--encre);
+}
+
+.subsection .hint {
+  margin-bottom: 10px;
+}
+
+.exclusion {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr auto;
+  align-items: center;
+  gap: 6px;
+  padding: 0 0 10px;
+}
+
+.exclusion input[type="text"] {
+  padding: 10px;
+  min-width: 0;
+}
+
+.directionBtn {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border-radius: 50%;
+  background: #efe9dc;
+  color: var(--sapin-clair);
+  font-size: 18px;
+  line-height: 1;
+}
+
+.directionBtn:hover {
+  background: #e5dcc8;
+}
+
+.deleteExclusionBtn {
+  width: 30px;
+  height: 36px;
+  padding: 0;
+  background: transparent;
+  color: #8a8478;
+  font-size: 22px;
+  font-weight: 400;
+}
+
+.deleteExclusionBtn:hover {
+  color: var(--airelle);
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 0;
+  cursor: pointer;
+}
+
+.option + .option {
+  border-top: 1px dashed #d8d2c4;
+}
+
+.option-text {
+  flex: 1;
+  font-size: 14px;
+  line-height: 1.45;
+  color: #5d6a63;
+}
+
+.option-text strong {
+  display: block;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--encre);
+}
+
+/* interrupteur */
+.option input[type="checkbox"] {
+  -webkit-appearance: none;
+  appearance: none;
+  flex: none;
+  position: relative;
+  width: 50px;
+  height: 30px;
+  margin: 0;
+  border-radius: 15px;
+  background: #d8d2c4;
+  cursor: pointer;
+  transition: background-color 0.2s;
+}
+
+.option input[type="checkbox"]::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+  transition: transform 0.2s;
+}
+
+.option input[type="checkbox"]:checked {
+  background: var(--sapin-clair);
+}
+
+.option input[type="checkbox"]:checked::after {
+  transform: translateX(20px);
+}
+
+.chainHint {
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--neige);
+  background: var(--sapin-clair);
+  border-left: 3px solid var(--or);
+  border-radius: 4px 10px 10px 4px;
+  padding: 10px 14px;
+  margin: 0 0 20px;
 }
 
 /* ---------- Boutons ---------- */
@@ -513,19 +653,16 @@ main a {
 #loader {
   position: fixed;
   inset: 0;
-  background: #fff;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  flex-direction: column;
+  background: var(--sapin);
   z-index: 9999;
   transition: opacity 0.5s;
 }
 
+/* le splash remplit l'écran, comme l'écran de démarrage iOS */
 #loader img {
-  width: 200px;
-  height: auto;
-  margin-bottom: 20px;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
 /* ---------- Accessibilité : mouvements réduits ---------- */

@@ -59,6 +59,35 @@
       <div id="groups"></div>
 
       <button type="button" id="addGroup" class="btn-add">+ Ajouter un groupe</button>
+
+      <div class="subsection">
+        <h3>Exclusions</h3>
+        <p class="hint">
+          Pour deux personnes de groupes différents qui ne doivent pas se piocher.
+          Touchez la flèche pour n'interdire qu'un sens.
+        </p>
+        <div id="exclusions"></div>
+        <datalist id="participantNames"></datalist>
+        <button type="button" id="addExclusion" class="btn-add">+ Ajouter une exclusion</button>
+      </div>
+
+      <div class="subsection">
+        <h3>Options</h3>
+        <label class="option">
+          <span class="option-text">
+            <strong>Pas d'échange croisé</strong>
+            Si Tom offre à Léa, Léa n'offre pas à Tom.
+          </span>
+          <input type="checkbox" id="optNoReciprocal" role="switch">
+        </label>
+        <label class="option">
+          <span class="option-text">
+            <strong>Une seule grande chaîne</strong>
+            Le jour J, les cadeaux s'offrent l'un après l'autre et la chaîne passe par tout le monde.
+          </span>
+          <input type="checkbox" id="optChain" role="switch">
+        </label>
+      </div>
     </div>
 
     <button type="button" id="draw" class="btn-primary">Faire le tirage</button>
@@ -69,6 +98,9 @@
   <section id="participants" class="hidden">
     <h2>À qui j'offre&nbsp;?</h2>
     <p class="hint">Touche ton étiquette, puis touche-la encore pour découvrir ton tirage.</p>
+    <p id="chainHint" class="chainHint hidden">
+      Le jour J, une personne commence par offrir son cadeau. Celle qui vient de le recevoir offre le sien, et ainsi de suite jusqu'à boucler la chaîne.
+    </p>
     <div id="participantList"></div>
     <p id="progress" class="progress"></p>
   </section>

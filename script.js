@@ -1,19 +1,32 @@
 const groupsDiv = document.getElementById("groups");
+const exclusionsDiv = document.getElementById("exclusions");
+const namesDatalist = document.getElementById("participantNames");
 const participantDiv = document.getElementById("participants");
 const participantListDiv = document.getElementById("participantList");
 const progressDiv = document.getElementById("progress");
+const chainHint = document.getElementById("chainHint");
 const messageDiv = document.getElementById("message");
 const addGroupBtn = document.getElementById("addGroup");
+const addExclusionBtn = document.getElementById("addExclusion");
 const drawBtn = document.getElementById("draw");
 const editBtn = document.getElementById("editGroups");
 const lastYearBox = document.getElementById("lastYear");
 const editorSection = document.getElementById("editor");
+const optNoReciprocal = document.getElementById("optNoReciprocal");
+const optChain = document.getElementById("optChain");
 
-addGroupBtn.addEventListener("click", () => { addGroup(); saveGroups(); });
+addGroupBtn.addEventListener("click", () => { addGroup().focus(); saveGroups(); });
+addExclusionBtn.addEventListener("click", () => { addExclusion().focus(); saveExclusions(); });
 drawBtn.addEventListener("click", draw);
 editBtn.addEventListener("click", showEditor);
+[optNoReciprocal, optChain].forEach(el => el.addEventListener("change", () => {
+  saveOptions();
+  hideMessage();
+}));
 
 const STORAGE_GROUPS = "swapit-groups";
+const STORAGE_EXCLUSIONS = "swapit-exclusions";
+const STORAGE_OPTIONS = "swapit-options";
 const STORAGE_LAST_DRAW = "swapit-last-draw";
 const REVEAL_DURATION = 3000;
 const CONFIRM_DURATION = 3000;
@@ -49,7 +62,7 @@ function showMessage(text, type = "error") {
   messageDiv.className = `message message-${type}`;
   messageDiv.scrollIntoView({ behavior: "smooth", block: "nearest" });
   if (type !== "error") {
-    messageTimer = setTimeout(hideMessage, 4000);
+    messageTimer = setTimeout(hideMessage, 5000);
   }
 }
 
@@ -80,6 +93,19 @@ function shuffle(array) {
   return a;
 }
 
+// Découpe "Papa (Tom), Maman" en [{ name: "Papa", prev: "Tom" }, { name: "Maman" }]
+function parseGroupValue(value) {
+  return value
+    .split(/\s*,\s*/)
+    .map(e => e.trim())
+    .filter(e => e !== "")
+    .map(entry => {
+      const match = entry.match(/^(.+?)(?:\s*\((.*)\))?$/);
+      return match ? { name: match[1].trim(), prev: match[2]?.trim() || "" } : null;
+    })
+    .filter(e => e && normalize(e.name) !== "");
+}
+
 /* ---------- Gestion des groupes ---------- */
 
 function addGroup(value = "") {
@@ -93,17 +119,19 @@ function addGroup(value = "") {
   input.setAttribute("aria-label", "Membres du groupe, séparés par des virgules");
   input.addEventListener("input", () => {
     saveGroups();
+    updateNameSuggestions();
     hideMessage();
   });
 
   const deleteBtn = document.createElement("button");
   deleteBtn.type = "button";
   deleteBtn.textContent = "Retirer";
-  deleteBtn.setAttribute("aria-label", "Retirer ce groupe");
   deleteBtn.className = "deleteGroupBtn";
+  deleteBtn.setAttribute("aria-label", "Retirer ce groupe");
   deleteBtn.addEventListener("click", () => {
     div.remove();
     saveGroups();
+    updateNameSuggestions();
   });
 
   div.appendChild(input);
@@ -127,39 +155,134 @@ function loadGroups() {
   }
 }
 
+// Propose les prénoms déjà saisis quand on remplit une exclusion
+function updateNameSuggestions() {
+  const names = [];
+  getGroupInputs().forEach(input => {
+    parseGroupValue(input.value).forEach(e => names.push(e.name));
+  });
+  namesDatalist.innerHTML = "";
+  [...new Set(names)].forEach(name => {
+    const option = document.createElement("option");
+    option.value = name;
+    namesDatalist.appendChild(option);
+  });
+}
+
+/* ---------- Gestion des exclusions ---------- */
+
+function setDirection(btn, both) {
+  btn.dataset.both = both ? "1" : "0";
+  btn.textContent = both ? "↔" : "→";
+  btn.setAttribute(
+    "aria-label",
+    both ? "Dans les deux sens (toucher pour un seul sens)" : "Dans un seul sens (toucher pour les deux sens)"
+  );
+  btn.title = both ? "Ne se piochent pas entre eux" : "Le premier ne pioche pas le second";
+}
+
+function addExclusion(a = "", b = "", both = true) {
+  const row = document.createElement("div");
+  row.className = "exclusion";
+
+  const makeInput = (value, label) => {
+    const input = document.createElement("input");
+    input.type = "text";
+    input.value = value;
+    input.placeholder = "Prénom";
+    input.setAttribute("list", "participantNames");
+    input.setAttribute("aria-label", label);
+    input.autocomplete = "off";
+    input.addEventListener("input", () => { saveExclusions(); hideMessage(); });
+    return input;
+  };
+
+  const inputA = makeInput(a, "Personne qui ne doit pas piocher");
+  const inputB = makeInput(b, "Personne à ne pas piocher");
+
+  const dirBtn = document.createElement("button");
+  dirBtn.type = "button";
+  dirBtn.className = "directionBtn";
+  setDirection(dirBtn, both);
+  dirBtn.addEventListener("click", () => {
+    setDirection(dirBtn, dirBtn.dataset.both !== "1");
+    saveExclusions();
+  });
+
+  const deleteBtn = document.createElement("button");
+  deleteBtn.type = "button";
+  deleteBtn.className = "deleteExclusionBtn";
+  deleteBtn.textContent = "×";
+  deleteBtn.setAttribute("aria-label", "Retirer cette exclusion");
+  deleteBtn.addEventListener("click", () => {
+    row.remove();
+    saveExclusions();
+  });
+
+  row.append(inputA, dirBtn, inputB, deleteBtn);
+  exclusionsDiv.appendChild(row);
+  return inputA;
+}
+
+function getExclusionRows() {
+  return [...exclusionsDiv.querySelectorAll(".exclusion")].map(row => {
+    const [a, b] = row.querySelectorAll("input");
+    return { a: a.value, b: b.value, both: row.querySelector(".directionBtn").dataset.both === "1" };
+  });
+}
+
+function saveExclusions() {
+  storageSet(STORAGE_EXCLUSIONS, getExclusionRows());
+}
+
+function loadExclusions() {
+  const saved = storageGet(STORAGE_EXCLUSIONS);
+  if (Array.isArray(saved)) {
+    saved.forEach(e => addExclusion(e.a || "", e.b || "", e.both !== false));
+  }
+}
+
+/* ---------- Options ---------- */
+
+function saveOptions() {
+  storageSet(STORAGE_OPTIONS, {
+    noReciprocal: optNoReciprocal.checked,
+    singleChain: optChain.checked
+  });
+}
+
+function loadOptions() {
+  const saved = storageGet(STORAGE_OPTIONS) || {};
+  optNoReciprocal.checked = !!saved.noReciprocal;
+  optChain.checked = !!saved.singleChain;
+}
+
 /* ---------- Lecture des saisies ---------- */
 
-// Retourne { groupes, previousDraw, nameMap } ou lève une erreur lisible
+// Retourne { groupes, previousDraw, exclusions, nameMap, unknown } ou lève une erreur lisible
 function parseInputs() {
   const groupes = [];
   const previousDraw = {};
   const nameMap = {};
 
   getGroupInputs().forEach(input => {
-    const entries = input.value.split(/\s*,\s*/).map(e => e.trim()).filter(e => e !== "");
     const group = [];
 
-    entries.forEach(entry => {
-      const match = entry.match(/^(.+?)(?:\s*\((.*)\))?$/);
-      if (!match) return;
-
-      const originalName = match[1].trim();
-      const prevOriginal = match[2]?.trim();
-      const normName = normalize(originalName);
-      if (!normName) return;
+    parseGroupValue(input.value).forEach(({ name, prev }) => {
+      const normName = normalize(name);
 
       if (nameMap[normName] !== undefined) {
         const other = nameMap[normName];
         throw new Error(
-          other === originalName
-            ? `« ${originalName} » apparaît plusieurs fois. Chaque participant ne doit être saisi qu'une seule fois.`
-            : `« ${other} » et « ${originalName} » sont considérés comme la même personne. Ajoutez une initiale pour les distinguer (ex. « ${originalName} B. »).`
+          other === name
+            ? `« ${name} » apparaît plusieurs fois. Chaque participant ne doit être saisi qu'une seule fois.`
+            : `« ${other} » et « ${name} » sont considérés comme la même personne. Ajoutez une initiale pour les distinguer (ex. « ${name} B. »).`
         );
       }
 
-      nameMap[normName] = originalName;
+      nameMap[normName] = name;
       group.push(normName);
-      if (prevOriginal) previousDraw[normName] = normalize(prevOriginal);
+      if (prev) previousDraw[normName] = normalize(prev);
     });
 
     if (group.length > 0) groupes.push(group);
@@ -170,49 +293,87 @@ function parseInputs() {
     .filter(([, r]) => nameMap[r] === undefined)
     .map(([d]) => nameMap[d]);
 
-  return { groupes, previousDraw, nameMap, unknown };
+  // Exclusions : les lignes incomplètes sont ignorées, les noms inconnus signalés
+  const exclusions = [];
+  getExclusionRows().forEach(({ a, b, both }) => {
+    if (!a.trim() || !b.trim()) return;
+    const na = normalize(a);
+    const nb = normalize(b);
+    [[a, na], [b, nb]].forEach(([original, norm]) => {
+      if (nameMap[norm] === undefined) {
+        throw new Error(`Exclusion : « ${original.trim()} » ne fait partie d'aucun groupe. Vérifiez l'orthographe.`);
+      }
+    });
+    if (na === nb) {
+      throw new Error(`Exclusion : « ${a.trim()} » apparaît des deux côtés. Choisissez deux personnes différentes.`);
+    }
+    exclusions.push([na, nb]);
+    if (both) exclusions.push([nb, na]);
+  });
+
+  return { groupes, previousDraw, exclusions, nameMap, unknown };
 }
 
 /* ---------- Algorithme du tirage ---------- */
 
+const IMPOSSIBLE_MESSAGE =
+  "Aucun tirage possible avec ces contraintes. Essayez d'ajouter des participants ou de retirer une contrainte (tirage de l'an dernier, exclusion ou option).";
+
 /*
- * groupes : tableaux de noms normalisés.
- * Retourne un objet { donneurNormalisé: receveurNormalisé }.
- * 1) On tente d'abord des mélanges uniformes (tous les tirages valides sont équiprobables).
- * 2) Si les contraintes sont très fortes, on bascule sur une recherche exhaustive
- *    (couplage par chemins augmentants) : elle trouve toujours un tirage s'il en existe un.
+ * groupes      : tableaux de noms normalisés
+ * previousDraw : { donneur: receveur de l'an dernier }
+ * exclusions   : liste de paires [donneur, receveur] interdites
+ * options      : { noReciprocal, singleChain }
+ * Retourne { donneur: receveur }.
+ *
+ * On tente d'abord des tirages uniformes (tous les résultats valides sont équiprobables),
+ * puis, si les contraintes sont très fortes, une recherche exhaustive qui trouve
+ * un tirage dès qu'il en existe un.
  */
-function secretSanta(groupes, previousDraw = {}) {
+function secretSanta(groupes, previousDraw = {}, exclusions = [], options = {}) {
   const participants = groupes.flat();
   const n = participants.length;
   if (n < 2) throw new Error("Il faut au moins 2 participants.");
+  if (n === 2 && options.noReciprocal) {
+    throw new Error("Avec seulement 2 participants, chacun offre forcément à l'autre : désactivez l'option « Pas d'échange croisé ».");
+  }
 
   const groupOf = {};
   groupes.forEach((g, gi) => g.forEach(p => { groupOf[p] = gi; }));
+  const forbidden = new Set(exclusions.map(([d, r]) => `${d}\u0000${r}`));
 
   const allowed = (d, r) =>
-    d !== r && groupOf[d] !== groupOf[r] && previousDraw[d] !== r;
+    d !== r &&
+    groupOf[d] !== groupOf[r] &&
+    previousDraw[d] !== r &&
+    !forbidden.has(`${d}\u0000${r}`);
+
+  if (options.singleChain) return drawSingleChain(participants, allowed, options);
+  return drawPermutation(participants, allowed, options);
+}
+
+// Tirage « classique » : chacun offre à une personne, chacun reçoit une fois
+function drawPermutation(participants, allowed, options) {
+  const isValid = res =>
+    participants.every(d => allowed(d, res[d]) && !(options.noReciprocal && res[res[d]] === d));
 
   // 1) Échantillonnage uniforme
-  for (let essai = 0; essai < 2000; essai++) {
+  for (let essai = 0; essai < 3000; essai++) {
     const receivers = shuffle(participants);
-    if (participants.every((d, i) => allowed(d, receivers[i]))) {
-      const res = {};
-      participants.forEach((d, i) => { res[d] = receivers[i]; });
-      return res;
-    }
+    const res = {};
+    participants.forEach((d, i) => { res[d] = receivers[i]; });
+    if (isValid(res)) return res;
   }
 
-  // 2) Couplage parfait (algorithme de Kuhn) avec ordre aléatoire
-  const options = {};
+  // 2) Couplage parfait (algorithme de Kuhn) : prouve s'il existe un tirage
+  const options_ = {};
   participants.forEach(d => {
-    options[d] = shuffle(participants.filter(r => allowed(d, r)));
+    options_[d] = shuffle(participants.filter(r => allowed(d, r)));
   });
 
-  const giverOf = {}; // receveur -> donneur
-
+  const giverOf = {};
   function tryAssign(d, visited) {
-    for (const r of options[d]) {
+    for (const r of options_[d]) {
       if (visited.has(r)) continue;
       visited.add(r);
       if (giverOf[r] === undefined || tryAssign(giverOf[r], visited)) {
@@ -222,18 +383,85 @@ function secretSanta(groupes, previousDraw = {}) {
     }
     return false;
   }
-
   for (const d of shuffle(participants)) {
-    if (!tryAssign(d, new Set())) {
-      throw new Error(
-        "Aucun tirage possible avec ces contraintes. Essayez d'ajouter des participants ou de retirer un tirage de l'an dernier."
-      );
-    }
+    if (!tryAssign(d, new Set())) throw new Error(IMPOSSIBLE_MESSAGE);
   }
 
+  const matching = {};
+  Object.entries(giverOf).forEach(([r, d]) => { matching[d] = r; });
+  if (!options.noReciprocal || isValid(matching)) return matching;
+
+  // 3) Sans échange croisé : recherche par retour arrière
   const res = {};
-  Object.entries(giverOf).forEach(([r, d]) => { res[d] = r; });
-  return res;
+  const taken = new Set();
+  const givers = [...participants].sort((a, b) => options_[a].length - options_[b].length);
+  let steps = 0;
+
+  function backtrack(i) {
+    if (i === givers.length) return true;
+    if (++steps > 300000) return false;
+    const d = givers[i];
+    for (const r of options_[d]) {
+      if (taken.has(r) || res[r] === d) continue;
+      res[d] = r;
+      taken.add(r);
+      if (backtrack(i + 1)) return true;
+      taken.delete(r);
+      delete res[d];
+    }
+    return false;
+  }
+
+  if (backtrack(0)) return res;
+  throw new Error(IMPOSSIBLE_MESSAGE);
+}
+
+// Tirage « grande chaîne » : une seule boucle qui passe par tout le monde
+function drawSingleChain(participants, allowed) {
+  const n = participants.length;
+  const fromOrder = order => {
+    const res = {};
+    order.forEach((d, i) => { res[d] = order[(i + 1) % n]; });
+    return res;
+  };
+
+  // 1) Ordres aléatoires uniformes
+  for (let essai = 0; essai < 3000; essai++) {
+    const order = shuffle(participants);
+    if (order.every((d, i) => allowed(d, order[(i + 1) % n]))) return fromOrder(order);
+  }
+
+  // 2) Recherche par retour arrière (cycle hamiltonien)
+  const next = {};
+  participants.forEach(d => { next[d] = shuffle(participants.filter(r => allowed(d, r))); });
+
+  const start = participants[Math.floor(Math.random() * n)];
+  const path = [start];
+  const used = new Set([start]);
+  let steps = 0;
+
+  function extend() {
+    if (path.length === n) return allowed(path[n - 1], start);
+    if (++steps > 300000) return false;
+    const last = path[path.length - 1];
+    // on essaie d'abord les personnes qui ont le moins de possibilités restantes
+    const candidates = next[last]
+      .filter(r => !used.has(r))
+      .sort((a, b) =>
+        next[a].filter(x => !used.has(x)).length - next[b].filter(x => !used.has(x)).length
+      );
+    for (const r of candidates) {
+      path.push(r);
+      used.add(r);
+      if (extend()) return true;
+      path.pop();
+      used.delete(r);
+    }
+    return false;
+  }
+
+  if (extend()) return fromOrder(path);
+  throw new Error(IMPOSSIBLE_MESSAGE);
 }
 
 /* ---------- Lancer le tirage ---------- */
@@ -241,9 +469,10 @@ function secretSanta(groupes, previousDraw = {}) {
 function draw() {
   hideMessage();
   let parsed;
+  const options = { noReciprocal: optNoReciprocal.checked, singleChain: optChain.checked };
   try {
     parsed = parseInputs();
-    const normResult = secretSanta(parsed.groupes, parsed.previousDraw);
+    const normResult = secretSanta(parsed.groupes, parsed.previousDraw, parsed.exclusions, options);
     tirage = {};
     Object.entries(normResult).forEach(([d, r]) => {
       tirage[parsed.nameMap[d]] = parsed.nameMap[r];
@@ -256,6 +485,7 @@ function draw() {
   // On garde le tirage pour le proposer comme « tirage précédent » l'an prochain
   storageSet(STORAGE_LAST_DRAW, { year: new Date().getFullYear(), draw: tirage });
 
+  chainHint.classList.toggle("hidden", !options.singleChain);
   startSecretMode(parsed.groupes.flat().map(p => parsed.nameMap[p]));
 
   if (parsed.unknown.length > 0) {
@@ -352,7 +582,6 @@ function onParticipantClick(btn) {
   const front = btn.querySelector(".front");
 
   if (!btn.classList.contains("armed")) {
-    // désarmer les autres boutons
     participantListDiv.querySelectorAll(".participantBtn.armed").forEach(disarm);
     btn.classList.add("armed");
     setFront(front, name, "C'est toi ? Touche encore");
@@ -414,4 +643,7 @@ function updateProgress() {
 /* ---------- Démarrage ---------- */
 
 loadGroups();
+loadExclusions();
+loadOptions();
+updateNameSuggestions();
 setupLastYear();
