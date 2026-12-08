@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <!-- Zoom désactivé volontairement (expérience type app iOS) -->
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+  <title>Mode soirée – SwapIt</title>
+  <meta name="theme-color" content="#17352b">
+  <link rel="preload" href="fonts/young-serif-400.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css">
+  <link rel="icon" type="image/png" href="apple-touch-icon.png">
+  <link rel="apple-touch-icon" href="icon-180.png">
+  <link rel="manifest" href="manifest.json">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="SwapIt">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+</head>
+
+<body class="live">
+<div class="container">
+  <header class="masthead masthead-small">
+    <a href="index.html" class="back-link">‹ SwapIt</a>
+    <h1>Mode soirée</h1>
+    <p class="tagline">Chacun découvre son tirage sur son téléphone, tous en même temps.</p>
+  </header>
+
+  <!-- Chargement / erreur de connexion -->
+  <section id="screenConnecting" class="screen">
+    <p class="status-line">Connexion…</p>
+  </section>
+
+  <!-- Accueil : créer ou rejoindre -->
+  <section id="screenHome" class="screen hidden">
+    <div class="sheet">
+      <h3>Rejoindre une partie</h3>
+      <p class="hint">Entrez le code affiché sur le téléphone du meneur.</p>
+      <form id="joinCodeForm" class="code-form">
+        <input type="text" id="joinCodeInput" class="code-input" maxlength="4" placeholder="ABCD"
+               autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Code de la partie">
+        <button type="submit" class="btn-primary">Rejoindre</button>
+      </form>
+    </div>
+    <p class="or">ou</p>
+    <button type="button" id="createRoomBtn" class="btn-ghost">Créer une partie et la mener</button>
+  </section>
+
+  <!-- Formulaire du participant -->
+  <section id="screenJoin" class="screen hidden">
+    <p class="room-badge">Partie <strong class="roomCode"></strong></p>
+    <form id="joinForm" class="sheet">
+      <label class="field">
+        <span>Ton prénom</span>
+        <input type="text" id="playerName" maxlength="30" autocomplete="given-name" required>
+      </label>
+      <label class="field">
+        <span>Qui as-tu pioché les années précédentes&nbsp;?</span>
+        <input type="text" id="playerPrev" maxlength="200" placeholder="Ex. Tom, Léa (facultatif)">
+        <small>Séparez les prénoms par des virgules. Tu ne retomberas pas sur eux.</small>
+      </label>
+      <label id="hostOnlyRow" class="option hidden">
+        <span class="option-text">
+          <strong>Je mène sans participer</strong>
+          Vous lancez le tirage mais ne recevez personne.
+        </span>
+        <input type="checkbox" id="hostOnly" role="switch">
+      </label>
+      <button type="submit" class="btn-primary">C'est parti</button>
+    </form>
+  </section>
+
+  <!-- Salle d'attente côté participant -->
+  <section id="screenWaiting" class="screen hidden">
+    <p class="room-badge">Partie <strong class="roomCode"></strong></p>
+    <div class="waiting">
+      <div class="waiting-tag" aria-hidden="true"></div>
+      <h2>Tu es dans la partie</h2>
+      <p class="hint">Garde cette page ouverte : ton tirage s'affichera ici dès que le meneur le lancera.</p>
+    </div>
+    <h3 class="list-title">Déjà là <span class="playerCount"></span></h3>
+    <ul id="waitingList" class="name-list"></ul>
+    <button type="button" id="editMeBtn" class="btn-ghost">Modifier mes infos</button>
+  </section>
+
+  <!-- Salle d'attente côté meneur -->
+  <section id="screenHost" class="screen hidden">
+    <div class="invite">
+      <div id="qr" class="qr" aria-hidden="true"></div>
+      <div class="invite-text">
+        <span class="invite-label">Code de la partie</span>
+        <strong class="roomCode invite-code"></strong>
+        <button type="button" id="shareBtn" class="btn-secondary">Partager le lien</button>
+      </div>
+    </div>
+
+    <div class="sheet">
+      <h3>Participants <span class="playerCount"></span></h3>
+      <p class="hint">Rangez chacun dans sa famille : les membres d'une même famille ne se piochent pas.</p>
+      <div id="hostPlayers"></div>
+
+      <div class="subsection">
+        <h3>Exclusions</h3>
+        <p class="hint">Pour deux personnes qui ne doivent pas se piocher. Touchez la flèche pour n'interdire qu'un sens.</p>
+        <div id="hostExclusions"></div>
+        <button type="button" id="hostAddExclusion" class="btn-add">+ Ajouter une exclusion</button>
+      </div>
+
+      <div class="subsection">
+        <h3>Options</h3>
+        <label class="option">
+          <span class="option-text">
+            <strong>Pas d'échange croisé</strong>
+            Si Tom offre à Léa, Léa n'offre pas à Tom.
+          </span>
+          <input type="checkbox" id="liveNoReciprocal" role="switch">
+        </label>
+        <label class="option">
+          <span class="option-text">
+            <strong>Une seule grande chaîne</strong>
+            Le jour J, les cadeaux s'offrent l'un après l'autre et la chaîne passe par tout le monde.
+          </span>
+          <input type="checkbox" id="liveChain" role="switch">
+        </label>
+      </div>
+    </div>
+
+    <div id="hostMessage" class="message hidden" role="alert"></div>
+    <button type="button" id="launchBtn" class="btn-primary">Tirer au sort</button>
+    <p class="hint launch-hint">Une fois lancé, plus personne ne peut rejoindre.</p>
+  </section>
+
+  <!-- Après le tirage, côté meneur qui ne participe pas -->
+  <section id="screenHostDone" class="screen hidden">
+    <h2>Tirage lancé</h2>
+    <p class="hint">Chacun découvre son tirage sur son téléphone.</p>
+    <h3 class="list-title">Ont découvert leur tirage <span id="seenCount"></span></h3>
+    <ul id="seenList" class="name-list"></ul>
+    <button type="button" id="newRoomBtn" class="btn-ghost">Nouvelle partie</button>
+      <button type="button" id="deleteRoomBtn" class="btn-text">Supprimer la partie</button>
+      <p class="hint small-hint">Une fois que tout le monde a vu son tirage, vous pouvez supprimer la partie du serveur. Chacun garde son résultat sur son téléphone.</p>
+  </section>
+
+  <!-- Résultat du participant -->
+  <section id="screenResult" class="screen hidden">
+    <div class="result-stage">
+      <div id="resultTag" class="big-tag">
+        <div class="big-tag-inner">
+          <div class="big-tag-front"><span>?</span></div>
+          <div class="big-tag-back">
+            <small>tu offres à</small>
+            <strong id="resultName"></strong>
+          </div>
+        </div>
+      </div>
+      <p id="resultHint" class="hint">Garde le secret&nbsp;!</p>
+      <button type="button" id="revealBtn" class="btn-primary hidden">Voir mon tirage</button>
+    </div>
+    <div id="chainHintLive" class="chainHint hidden">
+      Le jour J, une personne commence par offrir son cadeau. Celle qui vient de le recevoir offre le sien, et ainsi de suite jusqu'à boucler la chaîne.
+    </div>
+    <div id="hostSeenBlock" class="hidden">
+      <h3 class="list-title">Ont découvert leur tirage <span class="seenCount2"></span></h3>
+      <ul id="seenList2" class="name-list"></ul>
+      <button type="button" id="newRoomBtn2" class="btn-ghost">Nouvelle partie</button>
+      <button type="button" id="deleteRoomBtn2" class="btn-text">Supprimer la partie</button>
+      <p class="hint small-hint">Une fois que tout le monde a vu son tirage, vous pouvez supprimer la partie du serveur. Chacun garde son résultat sur son téléphone.</p>
+    </div>
+  </section>
+
+  <!-- Participant arrivé trop tard ou retiré -->
+  <section id="screenMissed" class="screen hidden">
+    <h2 id="missedTitle">Tirage déjà fait</h2>
+    <p class="hint" id="missedText">Ce tirage a été lancé sans toi. Demande au meneur de créer une nouvelle partie.</p>
+    <a href="live.html" class="btn-ghost as-button">Retour</a>
+  </section>
+</div>
+
+<!-- Compte à rebours plein écran -->
+<div id="countdown" class="countdown hidden" aria-live="assertive">
+  <span id="countdownNumber"></span>
+</div>
+
+<footer>
+  © Clément Courtin ·
+  <a href="about.html">À propos</a> ·
+  <a href="privacy.html">Confidentialité</a>
+</footer>
+
+<script src="tirage.js"></script>
+<script type="module" src="live.js"></script>
+</body>
+</html>

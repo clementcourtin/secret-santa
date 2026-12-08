@@ -40,6 +40,7 @@
     <span class="star" aria-hidden="true">✦</span>
     <h1>SwapIt</h1>
     <p class="tagline">Qui offre à qui, tiré au sort en un instant.</p>
+    <a href="live.html" id="liveLink" class="mode-link hidden">Chacun sur son téléphone ? Mode soirée</a>
   </header>
 
   <div id="lastYear" class="lastYear hidden">
@@ -118,7 +119,13 @@
   >☕ Offrir un café</a>
 </footer>
 
+<script src="tirage.js"></script>
 <script src="script.js"></script>
+<script type="module">
+  // Le lien vers le mode soirée n'apparaît que si Firebase est configuré
+  import { firebaseConfig } from "./firebase-config.js";
+  if (firebaseConfig) document.getElementById("liveLink").classList.remove("hidden");
+</script>
 <script>
   // Service worker (chemin relatif : fonctionne aussi dans un sous-dossier, ex. GitHub Pages)
   if ('serviceWorker' in navigator) {

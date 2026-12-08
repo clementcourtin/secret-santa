@@ -1,0 +1,785 @@
+/*
+ * SwapIt – mode soirée
+ * Le meneur crée une partie, chacun la rejoint sur son téléphone, le meneur range
+ * les familles et lance le tirage : tout le monde découvre son résultat en même temps.
+ *
+ * Confidentialité : chaque téléphone crée une paire de clés. Le meneur chiffre le
+ * résultat de chacun avec la clé publique de son destinataire ; seul le bon téléphone
+ * peut le lire. La base ne contient jamais le tirage en clair.
+ *
+ * Structure de la base (rooms/{CODE}) :
+ *   host, createdAt, status ("lobby" | "drawn"), hostOnly, drawAt, chain
+ *   players/{uid}: { name, prev, pub, joinedAt }
+ *   config: { families: {uid: n}, exclusions: {id: {a, b, both}}, options: {...} }
+ *   results/{uid}: { epk, iv, ct }
+ *   seen/{uid}: true
+ */
+import { connectBackend } from "./live-backend.js";
+
+const $ = id => document.getElementById(id);
+const CODE_LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ"; // sans I ni O, faciles à confondre
+const COUNTDOWN_MS = 4000;
+
+let backend = null;
+let code = null;
+let room = null;
+let unsubscribe = null;
+let editingMe = false;
+let resultStarted = false;
+let lastHostRender = "";
+
+/* ---------- Écrans ---------- */
+
+const screens = ["screenConnecting", "screenHome", "screenJoin", "screenWaiting", "screenHost", "screenHostDone", "screenResult", "screenMissed"];
+
+function show(id) {
+  screens.forEach(s => $(s).classList.toggle("hidden", s !== id));
+}
+
+function setRoomCodeLabels() {
+  document.querySelectorAll(".roomCode").forEach(el => { el.textContent = code; });
+}
+
+function showMissed(title, text) {
+  $("missedTitle").textContent = title;
+  $("missedText").textContent = text;
+  show("screenMissed");
+}
+
+/* ---------- Stockage local ---------- */
+
+const store = {
+  get(key) {
+    try { return JSON.parse(localStorage.getItem(key)); } catch (e) { return null; }
+  },
+  set(key, value) {
+    try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) { /* ignoré */ }
+  }
+};
+
+/* ---------- Chiffrement (WebCrypto, ECDH P-256 + AES-GCM) ---------- */
+
+const ECDH = { name: "ECDH", namedCurve: "P-256" };
+const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf)));
+const unb64 = str => Uint8Array.from(atob(str), c => c.charCodeAt(0));
+
+async function getMyKeys() {
+  const key = `swapit-live-keys-${code}`;
+  let saved = store.get(key);
+  if (!saved) {
+    const pair = await crypto.subtle.generateKey(ECDH, true, ["deriveKey"]);
+    saved = {
+      pub: await crypto.subtle.exportKey("jwk", pair.publicKey),
+      priv: await crypto.subtle.exportKey("jwk", pair.privateKey)
+    };
+    store.set(key, saved);
+  }
+  return saved;
+}
+
+async function encryptFor(pubJwkString, text) {
+  const pub = await crypto.subtle.importKey("jwk", JSON.parse(pubJwkString), ECDH, false, []);
+  const eph = await crypto.subtle.generateKey(ECDH, true, ["deriveKey"]);
+  const aes = await crypto.subtle.deriveKey({ name: "ECDH", public: pub }, eph.privateKey,
+    { name: "AES-GCM", length: 256 }, false, ["encrypt"]);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, aes, new TextEncoder().encode(text));
+  return {
+    epk: JSON.stringify(await crypto.subtle.exportKey("jwk", eph.publicKey)),
+    iv: b64(iv),
+    ct: b64(ct)
+  };
+}
+
+async function decryptMine(result) {
+  const keys = store.get(`swapit-live-keys-${code}`);
+  if (!keys) throw new Error("no-key");
+  const priv = await crypto.subtle.importKey("jwk", keys.priv, ECDH, false, ["deriveKey"]);
+  const epk = await crypto.subtle.importKey("jwk", JSON.parse(result.epk), ECDH, false, []);
+  const aes = await crypto.subtle.deriveKey({ name: "ECDH", public: epk }, priv,
+    { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
+  const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(result.iv) }, aes, unb64(result.ct));
+  return new TextDecoder().decode(plain);
+}
+
+/* ---------- Démarrage ---------- */
+
+async function init() {
+  show("screenConnecting");
+  try {
+    backend = await connectBackend();
+  } catch (e) {
+    $("screenConnecting").querySelector(".status-line").textContent =
+      e.message.startsWith("Le mode") ? e.message : "Connexion impossible. Vérifiez votre connexion internet puis rechargez la page.";
+    return;
+  }
+  route();
+  window.addEventListener("hashchange", route);
+}
+
+function route() {
+  const hash = location.hash.replace("#", "").toUpperCase();
+  if (/^[A-Z]{4}$/.test(hash)) {
+    if (hash !== code) enterRoom(hash);
+  } else {
+    leaveRoom();
+    show("screenHome");
+  }
+}
+
+function leaveRoom() {
+  if (unsubscribe) unsubscribe();
+  unsubscribe = null;
+  code = null;
+  room = null;
+  resultStarted = false;
+  lastHostRender = "";
+}
+
+/* ---------- Accueil ---------- */
+
+$("joinCodeInput").addEventListener("input", e => {
+  e.target.value = e.target.value.toUpperCase().replace(/[^A-Z]/g, "");
+});
+
+$("joinCodeForm").addEventListener("submit", e => {
+  e.preventDefault();
+  const value = $("joinCodeInput").value.trim().toUpperCase();
+  if (/^[A-Z]{4}$/.test(value)) location.hash = value;
+  else $("joinCodeInput").focus();
+});
+
+$("createRoomBtn").addEventListener("click", createRoom);
+$("newRoomBtn").addEventListener("click", createRoom);
+$("newRoomBtn2").addEventListener("click", createRoom);
+
+async function createRoom() {
+  const btn = $("createRoomBtn");
+  btn.disabled = true;
+  try {
+    let newCode;
+    for (let i = 0; i < 10; i++) {
+      newCode = Array.from(crypto.getRandomValues(new Uint32Array(4)),
+        n => CODE_LETTERS[n % CODE_LETTERS.length]).join("");
+      if ((await backend.get(`rooms/${newCode}/host`)) === null) break;
+    }
+    await backend.set(`rooms/${newCode}`, {
+      host: backend.uid,
+      createdAt: backend.serverTimestamp(),
+      status: "lobby"
+    });
+    rememberHostedRoom(newCode);
+    cleanOldRooms();
+    location.hash = newCode;
+  } catch (e) {
+    alertInline("Impossible de créer la partie. Vérifiez votre connexion.");
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+// Le meneur garde la liste de ses parties pour pouvoir les supprimer ensuite
+const HOSTED_KEY = "swapit-live-hosted";
+const MAX_AGE_MS = 30 * 24 * 3600 * 1000;
+
+function rememberHostedRoom(roomCode) {
+  const list = (store.get(HOSTED_KEY) || []).filter(r => r.code !== roomCode);
+  list.push({ code: roomCode, at: Date.now() });
+  store.set(HOSTED_KEY, list);
+}
+
+// Supprime de la base les parties de plus de 30 jours créées sur ce téléphone
+function cleanOldRooms() {
+  const list = store.get(HOSTED_KEY) || [];
+  const keep = [];
+  list.forEach(r => {
+    if (Date.now() - r.at > MAX_AGE_MS) backend.remove(`rooms/${r.code}`).catch(() => {});
+    else keep.push(r);
+  });
+  store.set(HOSTED_KEY, keep);
+}
+
+async function deleteRoom(btn) {
+  if (!btn.dataset.armed) {
+    btn.dataset.armed = "1";
+    btn.dataset.label = btn.textContent;
+    btn.textContent = "Toucher encore pour supprimer";
+    setTimeout(() => {
+      delete btn.dataset.armed;
+      btn.textContent = btn.dataset.label;
+    }, 3000);
+    return;
+  }
+  const old = code;
+  store.set(HOSTED_KEY, (store.get(HOSTED_KEY) || []).filter(r => r.code !== old));
+  leaveRoom();
+  await backend.remove(`rooms/${old}`).catch(() => {});
+  location.hash = "";
+  show("screenHome");
+}
+
+$("deleteRoomBtn").addEventListener("click", e => deleteRoom(e.currentTarget));
+$("deleteRoomBtn2").addEventListener("click", e => deleteRoom(e.currentTarget));
+
+function alertInline(text) {
+  const p = $("screenConnecting").querySelector(".status-line");
+  p.textContent = text;
+  show("screenConnecting");
+}
+
+/* ---------- Entrée dans une partie ---------- */
+
+function enterRoom(newCode) {
+  leaveRoom();
+  code = newCode;
+  setRoomCodeLabels();
+  show("screenConnecting");
+  unsubscribe = backend.onValue(`rooms/${code}`, value => {
+    room = value;
+    render();
+  });
+}
+
+const isHost = () => room && room.host === backend.uid;
+const me = () => room?.players?.[backend.uid] || null;
+
+function render() {
+  if (!room) {
+    if (resultStarted) return; // partie supprimée après la découverte : on garde l'écran
+    showMissed("Partie introuvable", `Aucune partie ne porte le code ${code}. Vérifiez-le auprès du meneur.`);
+    return;
+  }
+
+  if (room.status === "drawn") {
+    if (room.results?.[backend.uid]) {
+      startResult();
+      if (isHost()) renderSeen($("seenList2"), document.querySelector(".seenCount2"), $("hostSeenBlock"));
+    } else if (isHost()) {
+      show("screenHostDone");
+      renderSeen($("seenList"), $("seenCount"));
+    } else if (!resultStarted) {
+      showMissed("Tirage déjà fait", "Ce tirage a été lancé sans toi. Demande au meneur de créer une nouvelle partie.");
+    }
+    return;
+  }
+
+  // Salle d'attente
+  if (isHost()) {
+    const hostReady = me() || room.hostOnly;
+    if (!hostReady || editingMe) {
+      showJoinForm(true);
+    } else {
+      show("screenHost");
+      renderHost();
+    }
+  } else if (!me() || editingMe) {
+    showJoinForm(false);
+  } else {
+    show("screenWaiting");
+    renderWaiting();
+  }
+}
+
+/* ---------- Formulaire participant ---------- */
+
+function showJoinForm(asHost) {
+  const wasVisible = !$("screenJoin").classList.contains("hidden");
+  show("screenJoin");
+  $("hostOnlyRow").classList.toggle("hidden", !asHost);
+  if (!wasVisible) {
+    const current = me();
+    $("playerName").value = current?.name || store.get("swapit-live-name") || "";
+    $("playerPrev").value = current?.prev || "";
+    $("hostOnly").checked = !!room.hostOnly;
+    syncHostOnly();
+  }
+}
+
+function syncHostOnly() {
+  const hostOnly = $("hostOnly").checked && !$("hostOnlyRow").classList.contains("hidden");
+  $("playerName").required = !hostOnly;
+  $("playerName").closest(".field").classList.toggle("disabled", hostOnly);
+  $("playerPrev").closest(".field").classList.toggle("disabled", hostOnly);
+}
+$("hostOnly").addEventListener("change", syncHostOnly);
+
+$("joinForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const asHost = isHost();
+  const hostOnly = asHost && $("hostOnly").checked;
+  const submit = e.submitter || $("joinForm").querySelector("button[type=submit]");
+  submit.disabled = true;
+
+  try {
+    if (hostOnly) {
+      await backend.remove(`rooms/${code}/players/${backend.uid}`);
+      await backend.set(`rooms/${code}/hostOnly`, true);
+    } else {
+      const name = $("playerName").value.trim().replace(/\s+/g, " ");
+      const prev = $("playerPrev").value.trim();
+      if (!name) return;
+
+      const taken = Object.entries(room.players || {})
+        .some(([uid, p]) => uid !== backend.uid && normalize(p.name) === normalize(name));
+      if (taken) {
+        joinError(`« ${name} » est déjà dans la partie. Ajoute une initiale (ex. « ${name} B. »).`);
+        return;
+      }
+
+      const keys = await getMyKeys();
+      store.set("swapit-live-name", name);
+      await backend.set(`rooms/${code}/players/${backend.uid}`, {
+        name,
+        prev,
+        pub: JSON.stringify(keys.pub),
+        joinedAt: me()?.joinedAt || backend.serverTimestamp()
+      });
+      if (asHost && room.hostOnly) await backend.set(`rooms/${code}/hostOnly`, false);
+    }
+    editingMe = false;
+    clearJoinError();
+    render();
+  } catch (err) {
+    joinError(room?.status === "drawn"
+      ? "Le tirage a déjà été lancé."
+      : "Impossible de rejoindre la partie. Vérifiez votre connexion.");
+  } finally {
+    submit.disabled = false;
+  }
+});
+
+function joinError(text) {
+  let el = $("joinForm").querySelector(".message");
+  if (!el) {
+    el = document.createElement("div");
+    el.className = "message message-error";
+    el.setAttribute("role", "alert");
+    $("joinForm").insertBefore(el, $("joinForm").querySelector("button[type=submit]"));
+  }
+  el.textContent = text;
+}
+
+function clearJoinError() {
+  $("joinForm").querySelector(".message")?.remove();
+}
+
+$("editMeBtn").addEventListener("click", () => {
+  editingMe = true;
+  render();
+});
+
+/* ---------- Salle d'attente participant ---------- */
+
+function sortedPlayers() {
+  return Object.entries(room.players || {})
+    .sort(([, a], [, b]) => (a.joinedAt || 0) - (b.joinedAt || 0));
+}
+
+function renderWaiting() {
+  const list = $("waitingList");
+  list.innerHTML = "";
+  const players = sortedPlayers();
+  players.forEach(([uid, p]) => {
+    const li = document.createElement("li");
+    li.textContent = p.name + (uid === backend.uid ? " (toi)" : "");
+    list.appendChild(li);
+  });
+  document.querySelectorAll(".playerCount").forEach(el => { el.textContent = `· ${players.length}`; });
+}
+
+/* ---------- Salle d'attente meneur ---------- */
+
+function shareUrl() {
+  return `${location.origin}${location.pathname}${location.search}#${code}`;
+}
+
+async function renderQr() {
+  const target = $("qr");
+  if (target.dataset.code === code) return;
+  const { default: qrcode } = await import("./vendor/qrcode.js");
+  const qr = qrcode(0, "M");
+  qr.addData(shareUrl());
+  qr.make();
+  target.innerHTML = qr.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
+  target.dataset.code = code;
+}
+
+$("shareBtn").addEventListener("click", async () => {
+  const url = shareUrl();
+  if (navigator.share) {
+    try {
+      await navigator.share({ title: "SwapIt", text: `Rejoins le tirage au sort SwapIt (code ${code})`, url });
+      return;
+    } catch (e) {
+      if (e.name === "AbortError") return;
+    }
+  }
+  try {
+    await navigator.clipboard.writeText(url);
+    hostMessage("Lien copié. Collez-le dans votre groupe de discussion.", "info");
+  } catch (e) {
+    hostMessage(`Lien à partager : ${url}`, "info");
+  }
+});
+
+const config = () => room.config || {};
+const families = () => config().families || {};
+const exclusions = () => config().exclusions || {};
+
+function renderHost() {
+  renderQr();
+
+  // On ne reconstruit la liste que si quelque chose a changé (évite de perdre le focus)
+  const key = JSON.stringify([room.players, room.config, room.hostOnly]);
+  if (key === lastHostRender) return;
+  lastHostRender = key;
+
+  const players = sortedPlayers();
+  document.querySelectorAll(".playerCount").forEach(el => { el.textContent = `· ${players.length}`; });
+
+  $("liveNoReciprocal").checked = !!config().options?.noReciprocal;
+  $("liveChain").checked = !!config().options?.singleChain;
+
+  // Participants, regroupés par famille
+  const fam = families();
+  const maxFamily = Math.max(0, ...Object.values(fam).filter(n => players.some(([uid]) => fam[uid] === n)));
+  const container = $("hostPlayers");
+  container.innerHTML = "";
+
+  if (players.length === 0) {
+    const empty = document.createElement("p");
+    empty.className = "empty";
+    empty.textContent = "Personne pour l'instant. Partagez le code ou le QR code.";
+    container.appendChild(empty);
+  }
+
+  const ordered = [...players].sort(([ua], [ub]) => (fam[ua] || 999) - (fam[ub] || 999));
+  ordered.forEach(([uid, p]) => {
+    const row = document.createElement("div");
+    row.className = "player-row";
+
+    const info = document.createElement("div");
+    info.className = "player-info";
+    const name = document.createElement("strong");
+    name.textContent = p.name + (uid === backend.uid ? " (vous)" : "");
+    info.appendChild(name);
+    if (p.prev) {
+      const prev = document.createElement("small");
+      prev.textContent = `Les années précédentes : ${p.prev}`;
+      info.appendChild(prev);
+    }
+
+    const select = document.createElement("select");
+    select.setAttribute("aria-label", `Famille de ${p.name}`);
+    const addOption = (value, label) => {
+      const o = document.createElement("option");
+      o.value = value;
+      o.textContent = label;
+      select.appendChild(o);
+    };
+    addOption("0", "Seul(e)");
+    for (let n = 1; n <= maxFamily; n++) addOption(String(n), `Famille ${n}`);
+    addOption(String(maxFamily + 1), "Nouvelle famille");
+    select.value = String(fam[uid] || 0);
+    select.classList.toggle("in-family", !!fam[uid]);
+    select.addEventListener("change", () => {
+      const v = Number(select.value);
+      backend.set(`rooms/${code}/config/families/${uid}`, v || null);
+    });
+
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "deleteExclusionBtn";
+    remove.textContent = "×";
+    remove.setAttribute("aria-label", `Retirer ${p.name} de la partie`);
+    remove.addEventListener("click", () => {
+      if (confirmRemove(remove)) backend.remove(`rooms/${code}/players/${uid}`);
+    });
+
+    row.append(info, select, remove);
+    if (fam[uid]) row.dataset.family = fam[uid];
+    container.appendChild(row);
+  });
+
+  renderHostExclusions(players);
+}
+
+// Double appui pour retirer quelqu'un (évite les erreurs sans boîte de dialogue)
+function confirmRemove(btn) {
+  if (btn.dataset.armed) return true;
+  btn.dataset.armed = "1";
+  btn.textContent = "Retirer ?";
+  btn.classList.add("armed");
+  setTimeout(() => {
+    delete btn.dataset.armed;
+    btn.textContent = "×";
+    btn.classList.remove("armed");
+  }, 2500);
+  return false;
+}
+
+function renderHostExclusions(players) {
+  const container = $("hostExclusions");
+  container.innerHTML = "";
+  Object.entries(exclusions()).forEach(([id, ex]) => {
+    const row = document.createElement("div");
+    row.className = "exclusion";
+
+    const makeSelect = (value, field, label) => {
+      const s = document.createElement("select");
+      s.setAttribute("aria-label", label);
+      const blank = document.createElement("option");
+      blank.value = "";
+      blank.textContent = "Choisir…";
+      s.appendChild(blank);
+      players.forEach(([uid, p]) => {
+        const o = document.createElement("option");
+        o.value = uid;
+        o.textContent = p.name;
+        s.appendChild(o);
+      });
+      s.value = players.some(([uid]) => uid === value) ? value : "";
+      s.addEventListener("change", () => backend.set(`rooms/${code}/config/exclusions/${id}/${field}`, s.value));
+      return s;
+    };
+
+    const dir = document.createElement("button");
+    dir.type = "button";
+    dir.className = "directionBtn";
+    dir.textContent = ex.both ? "↔" : "→";
+    dir.setAttribute("aria-label", ex.both ? "Dans les deux sens (toucher pour un seul sens)" : "Dans un seul sens (toucher pour les deux sens)");
+    dir.addEventListener("click", () => backend.set(`rooms/${code}/config/exclusions/${id}/both`, !ex.both));
+
+    const del = document.createElement("button");
+    del.type = "button";
+    del.className = "deleteExclusionBtn";
+    del.textContent = "×";
+    del.setAttribute("aria-label", "Retirer cette exclusion");
+    del.addEventListener("click", () => backend.remove(`rooms/${code}/config/exclusions/${id}`));
+
+    row.append(makeSelect(ex.a, "a", "Personne qui ne doit pas piocher"), dir,
+      makeSelect(ex.b, "b", "Personne à ne pas piocher"), del);
+    container.appendChild(row);
+  });
+}
+
+$("hostAddExclusion").addEventListener("click", () => {
+  const id = `x${Date.now().toString(36)}${Math.floor(Math.random() * 1e4)}`;
+  backend.set(`rooms/${code}/config/exclusions/${id}`, { a: "", b: "", both: true });
+});
+
+["liveNoReciprocal", "liveChain"].forEach(id => {
+  $(id).addEventListener("change", () => {
+    backend.set(`rooms/${code}/config/options`, {
+      noReciprocal: $("liveNoReciprocal").checked,
+      singleChain: $("liveChain").checked
+    });
+    hideHostMessage();
+  });
+});
+
+function hostMessage(text, type = "error") {
+  const el = $("hostMessage");
+  el.textContent = text;
+  el.className = `message message-${type}`;
+  el.scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+
+function hideHostMessage() {
+  $("hostMessage").className = "message hidden";
+}
+
+/* ---------- Lancement du tirage ---------- */
+
+$("launchBtn").addEventListener("click", async () => {
+  hideHostMessage();
+  const players = room.players || {};
+  const ids = Object.keys(players);
+  if (ids.length < 2) {
+    hostMessage("Il faut au moins 2 participants pour lancer le tirage.");
+    return;
+  }
+
+  // Familles → groupes ; les personnes seules forment chacune leur groupe
+  const fam = families();
+  const byFamily = {};
+  const groupes = [];
+  ids.forEach(uid => {
+    if (fam[uid]) (byFamily[fam[uid]] ||= []).push(uid);
+    else groupes.push([uid]);
+  });
+  groupes.push(...Object.values(byFamily));
+
+  // Tirages des années précédentes → exclusions à sens unique
+  const byName = {};
+  ids.forEach(uid => { byName[normalize(players[uid].name)] = uid; });
+  const pairs = [];
+  ids.forEach(uid => {
+    (players[uid].prev || "").split(",").map(s => normalize(s)).filter(Boolean).forEach(n => {
+      if (byName[n] && byName[n] !== uid) pairs.push([uid, byName[n]]);
+    });
+  });
+  Object.values(exclusions()).forEach(({ a, b, both }) => {
+    if (!players[a] || !players[b] || a === b) return;
+    pairs.push([a, b]);
+    if (both) pairs.push([b, a]);
+  });
+
+  const options = {
+    noReciprocal: !!config().options?.noReciprocal,
+    singleChain: !!config().options?.singleChain
+  };
+
+  let draw;
+  try {
+    draw = secretSanta(groupes, {}, pairs, options);
+  } catch (e) {
+    hostMessage(e.message);
+    return;
+  }
+
+  const btn = $("launchBtn");
+  btn.disabled = true;
+  btn.textContent = "Tirage en cours…";
+  try {
+    const results = {};
+    for (const uid of ids) {
+      results[uid] = await encryptFor(players[uid].pub, players[draw[uid]].name);
+    }
+    draw = null; // le meneur ne garde pas le tirage en mémoire
+    await backend.update(`rooms/${code}`, {
+      results,
+      status: "drawn",
+      chain: options.singleChain,
+      drawAt: backend.serverTimestamp()
+    });
+  } catch (e) {
+    hostMessage("Le tirage n'a pas pu être envoyé. Vérifiez votre connexion et réessayez.");
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Tirer au sort";
+  }
+});
+
+/* ---------- Découverte du résultat ---------- */
+
+async function startResult() {
+  if (resultStarted) return;
+  resultStarted = true;
+
+  const cacheKey = `swapit-live-result-${code}`;
+  let name = store.get(cacheKey)?.name;
+  if (!name) {
+    try {
+      name = await decryptMine(room.results[backend.uid]);
+      store.set(cacheKey, { name });
+    } catch (e) {
+      showMissed("Tirage illisible", "Ce tirage ne peut être lu que sur le téléphone qui a rejoint la partie.");
+      return;
+    }
+  }
+
+  $("resultName").textContent = name;
+  $("chainHintLive").classList.toggle("hidden", !room.chain);
+  $("hostSeenBlock").classList.toggle("hidden", !isHost());
+
+  const revealAt = (room.drawAt || backend.serverNow()) + COUNTDOWN_MS;
+  const remaining = revealAt - backend.serverNow();
+  const alreadySeen = !!room.seen?.[backend.uid];
+
+  if (remaining > -2000 && !alreadySeen) {
+    await runCountdown(remaining);
+    show("screenResult");
+    revealTag(true);
+  } else {
+    show("screenResult");
+    $("revealBtn").classList.remove("hidden");
+    $("resultHint").textContent = alreadySeen ? "Touche le bouton pour revoir ton tirage." : "Le tirage a été lancé !";
+  }
+}
+
+$("revealBtn").addEventListener("click", () => {
+  $("revealBtn").classList.add("hidden");
+  revealTag(false);
+});
+
+function runCountdown(ms) {
+  return new Promise(resolve => {
+    const overlay = $("countdown");
+    const number = $("countdownNumber");
+    overlay.classList.remove("hidden");
+    const end = performance.now() + Math.max(ms, 0);
+    let shown = null;
+
+    const tick = () => {
+      const left = end - performance.now();
+      if (left <= 0) {
+        overlay.classList.add("hidden");
+        resolve();
+        return;
+      }
+      const n = Math.min(3, Math.ceil(left / 1000));
+      const label = left > 3000 ? "Prêts ?" : String(n);
+      if (label !== shown) {
+        shown = label;
+        number.textContent = label;
+        number.classList.remove("pop");
+        void number.offsetWidth; // relance l'animation
+        number.classList.add("pop");
+        if (navigator.vibrate && label !== "Prêts ?") navigator.vibrate(30);
+      }
+      requestAnimationFrame(tick);
+    };
+    tick();
+  });
+}
+
+function revealTag(withEntrance) {
+  const tag = $("resultTag");
+  tag.classList.remove("entering", "revealed");
+  void tag.offsetWidth;
+  if (withEntrance) tag.classList.add("entering");
+  setTimeout(() => {
+    tag.classList.add("revealed");
+    burst(tag);
+    if (navigator.vibrate) navigator.vibrate([40, 60, 40]);
+    $("resultHint").textContent = "Garde le secret !";
+    backend.set(`rooms/${code}/seen/${backend.uid}`, true).catch(() => {});
+  }, withEntrance ? 900 : 150);
+}
+
+// Quelques étoiles dorées qui jaillissent au moment de la révélation
+function burst(target) {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  for (let i = 0; i < 10; i++) {
+    const s = document.createElement("span");
+    s.className = "spark";
+    s.textContent = "✦";
+    const angle = (Math.PI * 2 * i) / 10 + Math.random() * 0.4;
+    const dist = 110 + Math.random() * 70;
+    s.style.setProperty("--dx", `${Math.cos(angle) * dist}px`);
+    s.style.setProperty("--dy", `${Math.sin(angle) * dist}px`);
+    s.style.animationDelay = `${Math.random() * 80}ms`;
+    target.appendChild(s);
+    setTimeout(() => s.remove(), 1200);
+  }
+}
+
+/* ---------- Qui a découvert son tirage (meneur) ---------- */
+
+function renderSeen(list, counter, block) {
+  if (block) block.classList.remove("hidden");
+  const players = sortedPlayers();
+  const seen = room.seen || {};
+  list.innerHTML = "";
+  players.forEach(([uid, p]) => {
+    const li = document.createElement("li");
+    li.textContent = p.name;
+    li.classList.toggle("done", !!seen[uid]);
+    list.appendChild(li);
+  });
+  const count = players.filter(([uid]) => seen[uid]).length;
+  counter.textContent = `· ${count} / ${players.length}`;
+}
+
+init();
