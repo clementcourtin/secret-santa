@@ -24,10 +24,12 @@ editBtn.addEventListener("click", showEditor);
   hideMessage();
 }));
 
+// Anciennes clés (une seule liste), reprises dans le premier tirage enregistré
 const STORAGE_GROUPS = "swapit-groups";
 const STORAGE_EXCLUSIONS = "swapit-exclusions";
 const STORAGE_OPTIONS = "swapit-options";
 const STORAGE_LAST_DRAW = "swapit-last-draw";
+const STORAGE_PROFILES = "swapit-tirages";
 const REVEAL_DURATION = 3000;
 const CONFIRM_DURATION = 3000;
 
@@ -35,7 +37,7 @@ let tirage = {};
 let tirageChain = false;
 
 document.getElementById("recapBtn").addEventListener("click", () => {
-  downloadRecap({ pairs: Object.entries(tirage), chain: tirageChain, label: "Tirage sur un seul téléphone" });
+  downloadRecap({ pairs: Object.entries(tirage), chain: tirageChain, label: currentProfile().name || "Tirage sur un seul téléphone" });
 });
 
 /* ---------- Stockage local (protégé : peut être indisponible) ---------- */
@@ -56,6 +58,116 @@ function storageSet(key, value) {
     /* stockage indisponible (navigation privée, etc.) : on ignore */
   }
 }
+
+/* ---------- Tirages enregistrés (ex. « Noël famille », « Amis ») ---------- */
+/* Chaque tirage garde ses groupes, exclusions, options et son dernier résultat. */
+
+let profiles = null;
+
+function loadProfiles() {
+  profiles = storageGet(STORAGE_PROFILES);
+  if (!profiles || !profiles.list || !Object.keys(profiles.list).length) {
+    profiles = {
+      current: "t1",
+      list: {
+        t1: {
+          name: "Mon tirage",
+          groups: storageGet(STORAGE_GROUPS) || [],
+          exclusions: storageGet(STORAGE_EXCLUSIONS) || [],
+          options: storageGet(STORAGE_OPTIONS) || {},
+          lastDraw: storageGet(STORAGE_LAST_DRAW) || null
+        }
+      }
+    };
+    saveProfiles();
+  }
+  if (!profiles.list[profiles.current]) profiles.current = Object.keys(profiles.list)[0];
+}
+
+function saveProfiles() {
+  storageSet(STORAGE_PROFILES, profiles);
+}
+
+const currentProfile = () => profiles.list[profiles.current];
+
+function profileGet(field) {
+  return currentProfile()[field] ?? null;
+}
+
+function profileSet(field, value) {
+  currentProfile()[field] = value;
+  saveProfiles();
+}
+
+const profileSelect = document.getElementById("profileSelect");
+const profileName = document.getElementById("profileName");
+const deleteProfileBtn = document.getElementById("deleteProfile");
+
+function renderProfiles() {
+  profileSelect.innerHTML = "";
+  Object.entries(profiles.list).forEach(([id, p]) => {
+    const o = document.createElement("option");
+    o.value = id;
+    o.textContent = p.name || "Sans nom";
+    profileSelect.appendChild(o);
+  });
+  const add = document.createElement("option");
+  add.value = "__new";
+  add.textContent = "+ Nouveau tirage";
+  profileSelect.appendChild(add);
+  profileSelect.value = profiles.current;
+  profileName.value = currentProfile().name || "";
+  deleteProfileBtn.classList.toggle("hidden", Object.keys(profiles.list).length < 2);
+}
+
+function switchProfile(id) {
+  profiles.current = id;
+  saveProfiles();
+  groupsDiv.innerHTML = "";
+  exclusionsDiv.innerHTML = "";
+  loadGroups();
+  loadExclusions();
+  loadOptions();
+  updateNameSuggestions();
+  setupLastYear();
+  renderProfiles();
+  hideMessage();
+}
+
+profileSelect.addEventListener("change", () => {
+  if (profileSelect.value !== "__new") {
+    switchProfile(profileSelect.value);
+    return;
+  }
+  const id = `t${Date.now().toString(36)}`;
+  profiles.list[id] = { name: `Tirage ${Object.keys(profiles.list).length + 1}`, groups: [], exclusions: [], options: {}, lastDraw: null };
+  switchProfile(id);
+  profileName.focus();
+  profileName.select();
+});
+
+profileName.addEventListener("input", () => {
+  currentProfile().name = profileName.value.trim();
+  saveProfiles();
+  const option = profileSelect.querySelector(`option[value="${profiles.current}"]`);
+  if (option) option.textContent = profileName.value.trim() || "Sans nom";
+});
+
+deleteProfileBtn.addEventListener("click", () => {
+  if (!deleteProfileBtn.dataset.armed) {
+    deleteProfileBtn.dataset.armed = "1";
+    deleteProfileBtn.textContent = `Toucher encore pour supprimer « ${currentProfile().name || "Sans nom"} »`;
+    setTimeout(() => {
+      delete deleteProfileBtn.dataset.armed;
+      deleteProfileBtn.textContent = "Supprimer ce tirage";
+    }, 3000);
+    return;
+  }
+  delete deleteProfileBtn.dataset.armed;
+  deleteProfileBtn.textContent = "Supprimer ce tirage";
+  delete profiles.list[profiles.current];
+  switchProfile(Object.keys(profiles.list)[0]);
+});
 
 /* ---------- Messages intégrés (remplacent alert) ---------- */
 
@@ -132,11 +244,11 @@ function getGroupInputs() {
 }
 
 function saveGroups() {
-  storageSet(STORAGE_GROUPS, getGroupInputs().map(i => i.value));
+  profileSet("groups", getGroupInputs().map(i => i.value));
 }
 
 function loadGroups() {
-  const saved = storageGet(STORAGE_GROUPS);
+  const saved = profileGet("groups");
   if (Array.isArray(saved)) {
     saved.forEach(v => addGroup(typeof v === "string" ? v : ""));
   }
@@ -219,11 +331,11 @@ function getExclusionRows() {
 }
 
 function saveExclusions() {
-  storageSet(STORAGE_EXCLUSIONS, getExclusionRows());
+  profileSet("exclusions", getExclusionRows());
 }
 
 function loadExclusions() {
-  const saved = storageGet(STORAGE_EXCLUSIONS);
+  const saved = profileGet("exclusions");
   if (Array.isArray(saved)) {
     saved.forEach(e => addExclusion(e.a || "", e.b || "", e.both !== false));
   }
@@ -232,14 +344,14 @@ function loadExclusions() {
 /* ---------- Options ---------- */
 
 function saveOptions() {
-  storageSet(STORAGE_OPTIONS, {
+  profileSet("options", {
     noReciprocal: optNoReciprocal.checked,
     singleChain: optChain.checked
   });
 }
 
 function loadOptions() {
-  const saved = storageGet(STORAGE_OPTIONS) || {};
+  const saved = profileGet("options") || {};
   optNoReciprocal.checked = !!saved.noReciprocal;
   optChain.checked = !!saved.singleChain;
 }
@@ -320,7 +432,7 @@ function draw() {
   }
 
   // On garde le tirage pour le proposer comme « tirage précédent » l'an prochain
-  storageSet(STORAGE_LAST_DRAW, { year: new Date().getFullYear(), draw: tirage });
+  profileSet("lastDraw", { year: new Date().getFullYear(), draw: tirage });
 
   tirageChain = options.singleChain;
   chainHint.classList.toggle("hidden", !options.singleChain);
@@ -337,39 +449,41 @@ function draw() {
 /* ---------- Tirage de l'année précédente ---------- */
 
 function setupLastYear() {
-  const saved = storageGet(STORAGE_LAST_DRAW);
+  const saved = profileGet("lastDraw");
   const currentYear = new Date().getFullYear();
-  if (!saved || !saved.draw || !(saved.year < currentYear)) return;
-
+  const offer = saved && saved.draw && saved.year < currentYear;
+  lastYearBox.classList.toggle("hidden", !offer);
+  if (!offer) return;
   lastYearBox.querySelector(".lastYearText").textContent =
-    `Vous avez fait un tirage en ${saved.year} sur cet appareil.`;
-  lastYearBox.classList.remove("hidden");
-
-  lastYearBox.querySelector("button").addEventListener("click", () => {
-    const previous = {};
-    Object.entries(saved.draw).forEach(([d, r]) => { previous[normalize(d)] = r; });
-
-    let added = 0;
-    getGroupInputs().forEach(input => {
-      const parts = input.value.split(/\s*,\s*/).filter(e => e.trim() !== "");
-      input.value = parts.map(entry => {
-        if (/\(.*\)/.test(entry)) return entry.trim(); // déjà renseigné
-        const prev = previous[normalize(entry)];
-        if (!prev) return entry.trim();
-        added++;
-        return `${entry.trim()} (${prev})`;
-      }).join(", ");
-    });
-    saveGroups();
-    lastYearBox.classList.add("hidden");
-    showMessage(
-      added > 0
-        ? `Tirage de ${saved.year} ajouté pour ${added} participant${added > 1 ? "s" : ""}.`
-        : `Aucun participant actuel ne figurait dans le tirage de ${saved.year}.`,
-      "info"
-    );
-  });
+    `Vous avez fait ce tirage en ${saved.year} sur cet appareil.`;
 }
+
+lastYearBox.querySelector("button").addEventListener("click", () => {
+  const saved = profileGet("lastDraw");
+  if (!saved?.draw) return;
+  const previous = {};
+  Object.entries(saved.draw).forEach(([d, r]) => { previous[normalize(d)] = r; });
+
+  let added = 0;
+  getGroupInputs().forEach(input => {
+    const parts = input.value.split(/\s*,\s*/).filter(e => e.trim() !== "");
+    input.value = parts.map(entry => {
+      if (/\(.*\)/.test(entry)) return entry.trim(); // déjà renseigné
+      const prev = previous[normalize(entry)];
+      if (!prev) return entry.trim();
+      added++;
+      return `${entry.trim()} (${prev})`;
+    }).join(", ");
+  });
+  saveGroups();
+  lastYearBox.classList.add("hidden");
+  showMessage(
+    added > 0
+      ? `Tirage de ${saved.year} ajouté pour ${added} participant${added > 1 ? "s" : ""}.`
+      : `Aucun participant actuel ne figurait dans le tirage de ${saved.year}.`,
+    "info"
+  );
+});
 
 /* ---------- Mode révélation « un par un » ---------- */
 
@@ -480,6 +594,8 @@ function updateProgress() {
 
 /* ---------- Démarrage ---------- */
 
+loadProfiles();
+renderProfiles();
 loadGroups();
 loadExclusions();
 loadOptions();

@@ -126,6 +126,7 @@ function route() {
     if (hash !== code) enterRoom(hash);
   } else {
     leaveRoom();
+    renderMyDraws();
     show("screenHome");
   }
 }
@@ -140,6 +141,48 @@ function leaveRoom() {
 }
 
 /* ---------- Accueil ---------- */
+
+// « Mes tirages » : ce que ce téléphone a pioché, pour les étourdis
+function renderMyDraws() {
+  const history = (store.get(HISTORY_KEY) || []).slice().reverse();
+  $("myDraws").classList.toggle("hidden", history.length === 0);
+  const list = $("myDrawsList");
+  list.innerHTML = "";
+  history.slice(0, 10).forEach((h, i) => {
+    const li = document.createElement("li");
+    li.className = "my-draw";
+
+    const label = document.createElement("div");
+    label.className = "my-draw-label";
+    const title = document.createElement("strong");
+    title.textContent = h.party || `Partie ${h.code}`;
+    const meta = document.createElement("small");
+    const date = h.at ? new Date(h.at).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" }) : String(h.year);
+    meta.textContent = h.giver ? `${date} · tu étais ${h.giver}` : date;
+    label.append(title, meta);
+
+    const name = document.createElement("span");
+    name.className = "my-draw-name";
+    name.id = `myDraw${i}`;
+    name.hidden = true;
+    name.textContent = h.receiver;
+
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "btn-secondary my-draw-btn";
+    btn.textContent = "Revoir";
+    btn.setAttribute("aria-controls", name.id);
+    btn.setAttribute("aria-expanded", "false");
+    btn.addEventListener("click", () => {
+      name.hidden = !name.hidden;
+      btn.textContent = name.hidden ? "Revoir" : "Masquer";
+      btn.setAttribute("aria-expanded", String(!name.hidden));
+    });
+
+    li.append(label, btn, name);
+    list.appendChild(li);
+  });
+}
 
 $("joinCodeInput").addEventListener("input", e => {
   e.target.value = e.target.value.toUpperCase().replace(/[^A-Z]/g, "");
@@ -253,9 +296,22 @@ const me = () => room?.players?.[backend.uid] || null;
 function render() {
   if (!room) {
     if (resultStarted) return; // partie supprimée après la découverte : on garde l'écran
+    const cached = store.get(`swapit-live-result-${code}-${backend.uid}`);
+    if (cached?.name) {
+      // La partie a été supprimée du serveur, mais ce téléphone a gardé le tirage
+      resultStarted = true;
+      $("resultName").textContent = cached.name;
+      $("hostSeenBlock").classList.add("hidden");
+      show("screenResult");
+      $("resultTag").classList.add("revealed");
+      $("resultHint").textContent = "Ton tirage, gardé sur ce téléphone.";
+      return;
+    }
     showMissed("Partie introuvable", `Aucune partie ne porte le code ${code}. Vérifiez-le auprès du meneur.`);
     return;
   }
+
+  renderPartyName();
 
   if (room.status === "drawn") {
     if (room.results?.[backend.uid]) {
@@ -311,15 +367,18 @@ const HISTORY_KEY = "swapit-live-history";
 
 function rememberDraw(receiver) {
   const history = (store.get(HISTORY_KEY) || []).filter(h => h.code !== code);
-  history.push({ code, year: new Date().getFullYear(), giver: me()?.name || "", receiver });
+  history.push({ code, year: new Date().getFullYear(), party: partyName(), giver: me()?.name || "", receiver, at: Date.now() });
   store.set(HISTORY_KEY, history.slice(-20));
 }
 
-// Prénoms piochés sur ce téléphone les 3 années précédentes (pas l'année en cours)
+// Prénoms piochés sur ce téléphone les 3 années précédentes (pas l'année en cours).
+// Si la partie porte un nom (« Noël famille »), seuls les tirages de ce nom comptent.
 function previousYearsSuggestion() {
   const year = new Date().getFullYear();
+  const party = normalize(partyName());
   const names = (store.get(HISTORY_KEY) || [])
     .filter(h => h.year < year && h.year >= year - 3)
+    .filter(h => !party || normalize(h.party || "") === party)
     .sort((a, b) => b.year - a.year)
     .map(h => h.receiver);
   const seen = new Set();
@@ -455,43 +514,100 @@ $("shareBtn").addEventListener("click", async () => {
   }
 });
 
-const config = () => room.config || {};
+const config = () => room?.config || {};
+const partyName = () => (config().name || "").trim();
+
+let nameTimer = null;
+$("partyName").addEventListener("input", () => {
+  clearTimeout(nameTimer);
+  const value = $("partyName").value.trim().slice(0, 40);
+  nameTimer = setTimeout(() => backend.set(`rooms/${code}/config/name`, value || null), 400);
+});
+
+function renderPartyName() {
+  if (document.activeElement !== $("partyName")) $("partyName").value = partyName();
+  document.querySelectorAll(".partyNameLabel").forEach(el => {
+    el.textContent = partyName() ? ` · ${partyName()}` : "";
+  });
+}
 const families = () => config().families || {};
 const exclusions = () => config().exclusions || {};
 
 /* ---------- Réglages de la partie précédente (meneur) ---------- */
 
-const TEMPLATE_KEY = "swapit-live-template";
+const TEMPLATES_KEY = "swapit-live-templates";
+
+// Réglages de toutes les parties menées sur ce téléphone, rangés par nom de partie
+function loadTemplates() {
+  let templates = store.get(TEMPLATES_KEY);
+  if (!templates) {
+    templates = {};
+    const old = store.get("swapit-live-template"); // ancienne version : une seule partie
+    if (old) templates[old.code] = { ...old, name: "" };
+    store.set(TEMPLATES_KEY, templates);
+  }
+  return templates;
+}
 
 // Enregistré au lancement : familles et exclusions par prénom, plus les options
 function saveTemplate(players) {
   const fam = families();
   const nameOf = uid => normalize(players[uid].name);
-  const template = { code, savedAt: Date.now(), families: {}, exclusions: [], options: config().options || {} };
+  const name = partyName();
+  const template = {
+    code, name, savedAt: Date.now(), count: Object.keys(players).length,
+    families: {}, exclusions: [], options: config().options || {}
+  };
   Object.keys(players).forEach(uid => { if (fam[uid]) template.families[nameOf(uid)] = fam[uid]; });
   Object.values(exclusions()).forEach(({ a, b, both }) => {
     if (players[a] && players[b]) template.exclusions.push({ a: nameOf(a), b: nameOf(b), both: !!both });
   });
-  store.set(TEMPLATE_KEY, template);
+  const templates = loadTemplates();
+  // Une même partie nommée remplace sa version précédente ; sans nom, chaque partie est gardée
+  const key = name ? `n:${normalize(name)}` : `c:${code}`;
+  templates[key] = template;
+  // On garde les 15 plus récentes
+  const keys = Object.keys(templates).sort((a, b) => templates[b].savedAt - templates[a].savedAt);
+  keys.slice(15).forEach(k => delete templates[k]);
+  store.set(TEMPLATES_KEY, templates);
 }
 
 const templateStateKey = () => `swapit-live-template-${code}`;
+const templateLabel = t => {
+  const date = new Date(t.savedAt).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" });
+  return `${t.name || "Partie sans nom"} · ${date} · ${t.count || "?"} pers.`;
+};
 
 function renderTemplateBox() {
-  const template = store.get(TEMPLATE_KEY);
+  const templates = Object.entries(loadTemplates())
+    .filter(([, t]) => t.code !== code)
+    .sort(([, a], [, b]) => b.savedAt - a.savedAt);
   const state = store.get(templateStateKey());
-  const offer = template && template.code !== code && !state;
+  const offer = templates.length > 0 && !state;
   $("templateBox").classList.toggle("hidden", !offer);
-  if (offer) {
-    const date = new Date(template.savedAt).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
-    $("templateText").textContent = `Vous avez mené une partie le ${date} sur ce téléphone. Les participants seront rangés automatiquement à leur arrivée.`;
-  }
+  if (!offer) return;
+  const select = $("templateSelect");
+  const signature = templates.map(([k]) => k).join();
+  if (select.dataset.signature === signature) return;
+  select.dataset.signature = signature;
+  select.innerHTML = "";
+  templates.forEach(([key, t]) => {
+    const o = document.createElement("option");
+    o.value = key;
+    o.textContent = templateLabel(t);
+    select.appendChild(o);
+  });
 }
 
 $("templateApply").addEventListener("click", () => {
-  const template = store.get(TEMPLATE_KEY);
-  store.set(templateStateKey(), { applied: true, done: [] });
-  if (template?.options) backend.set(`rooms/${code}/config/options`, template.options);
+  const key = $("templateSelect").value;
+  const template = loadTemplates()[key];
+  if (!template) return;
+  store.set(templateStateKey(), { applied: true, key, done: [] });
+  const updates = {};
+  if (template.options) updates["config/options"] = template.options;
+  if (template.name && !partyName()) updates["config/name"] = template.name;
+  if (Object.keys(updates).length) backend.update(`rooms/${code}`, updates).catch(() => {});
   $("templateBox").classList.add("hidden");
   lastHostRender = "";
   render();
@@ -506,7 +622,7 @@ $("templateDismiss").addEventListener("click", () => {
 // Chaque réglage n'est appliqué qu'une fois : le meneur peut ensuite le modifier.
 function applyTemplate() {
   const state = store.get(templateStateKey());
-  const template = store.get(TEMPLATE_KEY);
+  const template = state?.key ? loadTemplates()[state.key] : null;
   if (!state?.applied || !template) return;
   const done = new Set(state.done || []);
   const players = room.players || {};
@@ -533,7 +649,7 @@ function applyTemplate() {
   });
 
   if (Object.keys(updates).length) {
-    store.set(templateStateKey(), { applied: true, done: [...done] });
+    store.set(templateStateKey(), { ...state, done: [...done] });
     backend.update(`rooms/${code}`, updates).catch(() => {});
   }
 }
@@ -895,7 +1011,7 @@ document.querySelectorAll(".recapBtn").forEach(btn => {
       btn.disabled = true;
       return;
     }
-    downloadRecap({ pairs: recap.pairs, chain: recap.chain, date: new Date(recap.at), label: `Mode soirée, partie ${code}` });
+    downloadRecap({ pairs: recap.pairs, chain: recap.chain, date: new Date(recap.at), label: partyName() ? `${partyName()} (partie ${code})` : `Mode soirée, partie ${code}` });
   });
 });
 

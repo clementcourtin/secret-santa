@@ -42,11 +42,17 @@
     </div>
     <p class="or">ou</p>
     <button type="button" id="createRoomBtn" class="btn-ghost">Créer une partie et la mener</button>
+
+    <div id="myDraws" class="my-draws hidden">
+      <h3 class="list-title">Mes tirages</h3>
+      <p class="hint">Un trou de mémoire ? Ce que ce téléphone a pioché lors des dernières parties.</p>
+      <ul id="myDrawsList" class="my-draws-list"></ul>
+    </div>
   </section>
 
   <!-- Formulaire du participant -->
   <section id="screenJoin" class="screen hidden">
-    <p class="room-badge">Partie <strong class="roomCode"></strong></p>
+    <p class="room-badge">Partie <strong class="roomCode"></strong><span class="partyNameLabel"></span></p>
     <form id="joinForm" class="sheet">
       <label class="field">
         <span>Ton prénom</span>
@@ -71,7 +77,7 @@
 
   <!-- Salle d'attente côté participant -->
   <section id="screenWaiting" class="screen hidden">
-    <p class="room-badge">Partie <strong class="roomCode"></strong></p>
+    <p class="room-badge">Partie <strong class="roomCode"></strong><span class="partyNameLabel"></span></p>
     <div class="waiting">
       <div class="waiting-tag" aria-hidden="true"></div>
       <h2>Tu es dans la partie</h2>
@@ -94,12 +100,18 @@
     </div>
 
     <div id="templateBox" class="lastYear hidden">
-      <span id="templateText"></span>
-      <button type="button" id="templateApply" class="btn-secondary">Reprendre familles, exclusions et options</button>
+      <span>Reprendre les réglages d'une partie déjà menée sur ce téléphone&nbsp;? Familles et exclusions s'appliqueront à chacun dès son arrivée.</span>
+      <select id="templateSelect" class="template-select" aria-label="Partie à reprendre"></select>
+      <button type="button" id="templateApply" class="btn-secondary">Reprendre ces réglages</button>
       <button type="button" id="templateDismiss" class="btn-text">Non merci</button>
     </div>
 
     <div class="sheet">
+      <label class="field party-field">
+        <span>Nom de la partie</span>
+        <input type="text" id="partyName" maxlength="40" placeholder="Ex. Noël famille">
+        <small>Permet de retrouver ces réglages et les tirages passés de cette partie.</small>
+      </label>
       <h3>Participants <span class="playerCount"></span></h3>
       <p class="hint">Rangez chacun dans sa famille : les membres d'une même famille ne se piochent pas.</p>
       <div id="hostPlayers"></div>

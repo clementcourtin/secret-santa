@@ -52,6 +52,16 @@
 
   <section id="editor">
     <div class="sheet">
+      <div class="profile-row">
+        <label class="field">
+          <span>Tirage</span>
+          <select id="profileSelect" aria-label="Choisir un tirage enregistré"></select>
+        </label>
+        <label class="field">
+          <span>Nom</span>
+          <input type="text" id="profileName" maxlength="40" placeholder="Ex. Noël famille">
+        </label>
+      </div>
       <p class="hint">
         Un groupe par foyer, noms séparés par des virgules&nbsp;: les membres d'un même groupe ne se piochent pas entre eux.
         Pour éviter de retomber sur la même personne, notez entre parenthèses qui elle avait piochée l'an dernier, par exemple <strong>Papa (Tom)</strong>.
@@ -90,6 +100,8 @@
         </label>
       </div>
     </div>
+
+    <button type="button" id="deleteProfile" class="btn-text hidden">Supprimer ce tirage</button>
 
     <button type="button" id="draw" class="btn-primary">Faire le tirage</button>
   </section>
