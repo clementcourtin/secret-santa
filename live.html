@@ -142,7 +142,7 @@
   <!-- Résultat du participant -->
   <section id="screenResult" class="screen hidden">
     <div class="result-stage">
-      <div id="resultTag" class="big-tag">
+      <div id="resultTag" class="big-tag" role="button" tabindex="0" aria-label="Retourner mon étiquette">
         <div class="big-tag-inner">
           <div class="big-tag-front"><span>?</span></div>
           <div class="big-tag-back">
@@ -152,7 +152,6 @@
         </div>
       </div>
       <p id="resultHint" class="hint">Garde le secret&nbsp;!</p>
-      <button type="button" id="revealBtn" class="btn-primary hidden">Voir mon tirage</button>
     </div>
     <div id="chainHintLive" class="chainHint hidden">
       Le jour J, une personne commence par offrir son cadeau. Celle qui vient de le recevoir offre le sien, et ainsi de suite jusqu'à boucler la chaîne.
@@ -185,6 +184,7 @@
   <a href="privacy.html">Confidentialité</a>
 </footer>
 
+<script src="haptics.js"></script>
 <script src="tirage.js"></script>
 <script type="module" src="live.js"></script>
 </body>
