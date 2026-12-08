@@ -48,12 +48,14 @@ function showMissed(title, text) {
 
 /* ---------- Stockage local ---------- */
 
+// ?test : stockage par onglet, pour simuler plusieurs téléphones dans un même navigateur
+const storage = new URLSearchParams(location.search).has("test") ? sessionStorage : localStorage;
 const store = {
   get(key) {
-    try { return JSON.parse(localStorage.getItem(key)); } catch (e) { return null; }
+    try { return JSON.parse(storage.getItem(key)); } catch (e) { return null; }
   },
   set(key, value) {
-    try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) { /* ignoré */ }
+    try { storage.setItem(key, JSON.stringify(value)); } catch (e) { /* ignoré */ }
   }
 };
 
