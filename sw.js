@@ -1,5 +1,5 @@
 // Pensez à changer ce numéro à chaque mise en ligne d'une nouvelle version
-const CACHE_NAME = 'swapit-cache-v2';
+const CACHE_NAME = 'swapit-cache-v3';
 
 // Chemins relatifs : fonctionnent à la racine d'un domaine comme dans un sous-dossier
 const urlsToCache = [
@@ -14,7 +14,10 @@ const urlsToCache = [
   './icon-180.png',
   './icon-192.png',
   './icon-512.png',
-  './splash-1170x2532.png'
+  './splash-1170x2532.png',
+  './fonts/young-serif-400.woff2',
+  './fonts/figtree-400.woff2',
+  './fonts/figtree-600.woff2'
 ];
 
 self.addEventListener('install', event => {

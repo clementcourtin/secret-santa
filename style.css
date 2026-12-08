@@ -1,185 +1,475 @@
-/* Base / reset */
+/* ============================================================
+   SwapIt — thème « soir d'hiver »
+   Sapin profond, feuille de neige, étiquettes kraft, airelle.
+   ============================================================ */
+
+@font-face {
+  font-family: "Young Serif";
+  src: url("fonts/young-serif-400.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Figtree";
+  src: url("fonts/figtree-400.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Figtree";
+  src: url("fonts/figtree-600.woff2") format("woff2");
+  font-weight: 600;
+  font-display: swap;
+}
+
+:root {
+  --sapin: #17352b;        /* fond */
+  --sapin-clair: #234b3d;  /* surfaces posées sur le fond */
+  --neige: #faf8f3;        /* feuille */
+  --kraft: #dcc39a;        /* étiquettes */
+  --kraft-fonce: #b99a6a;
+  --airelle: #b3263e;      /* action principale */
+  --airelle-fonce: #921d31;
+  --or: #d6a84f;           /* petites touches */
+  --encre: #1e2a25;        /* texte sur clair */
+  --brume: #b9c9bf;        /* texte secondaire sur sapin */
+
+  --serif: "Young Serif", Georgia, serif;
+  --sans: "Figtree", -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+}
+
+/* ---------- Base ---------- */
+
 * {
-  box-sizing: border-box; /* inclut padding et bordure dans width/height */
-  -webkit-tap-highlight-color: transparent; /* supprime le surlignage bleu sur iOS */
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html {
+  background: var(--sapin);
 }
 
 body {
-  font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
-  background: #f2f2f7;
   margin: 0;
-  padding: 0;
-  color: #1c1c1e;
-  -webkit-font-smoothing: antialiased; /* rend le texte plus net sur iOS */
+  min-height: 100vh;
+  font-family: var(--sans);
+  font-size: 16px;
+  line-height: 1.5;
+  color: var(--neige);
+  -webkit-font-smoothing: antialiased;
+  /* neige immobile, très discrète */
+  background-color: var(--sapin);
+  background-image:
+    radial-gradient(circle at 20% 30%, rgba(250, 248, 243, 0.07) 1.5px, transparent 2px),
+    radial-gradient(circle at 70% 80%, rgba(250, 248, 243, 0.05) 1px, transparent 1.5px),
+    radial-gradient(circle at 45% 55%, rgba(250, 248, 243, 0.04) 2px, transparent 2.5px);
+  background-size: 90px 90px, 60px 60px, 140px 140px;
+  padding-top: env(safe-area-inset-top);
 }
 
 .container {
-  max-width: 450px;
-  margin: auto;
-  padding: 20px;
+  max-width: 460px;
+  margin: 0 auto;
+  padding: 36px 20px 20px;
 }
 
-h1, h2 {
+a {
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--or);
+  outline-offset: 3px;
+}
+
+.hidden {
+  display: none !important;
+}
+
+/* ---------- En-tête ---------- */
+
+.masthead {
   text-align: center;
-  font-weight: 600;
+  margin-bottom: 28px;
+}
+
+.masthead .star {
+  display: block;
+  color: var(--or);
+  font-size: 18px;
+  line-height: 1;
+  margin-bottom: 10px;
+}
+
+h1 {
+  font-family: var(--serif);
+  font-weight: 400;
+  font-size: 52px;
+  line-height: 1;
+  letter-spacing: -0.01em;
+  margin: 0 0 10px;
+  color: var(--neige);
+}
+
+h2 {
+  font-family: var(--serif);
+  font-weight: 400;
+  font-size: 28px;
+  line-height: 1.15;
+  margin: 0 0 6px;
+  text-align: center;
+}
+
+.tagline {
+  font-size: 17px;
+  color: var(--brume);
+  margin: 0;
 }
 
 .hint {
   font-size: 14px;
-  color: #6e6e73;
+  line-height: 1.55;
+  color: var(--brume);
   text-align: center;
-  margin-bottom: 20px;
-  line-height: 1.4;
+  margin: 0 0 22px;
 }
 
-/* Group input style */
+/* ---------- Feuille des groupes ---------- */
+
+.sheet {
+  background: var(--neige);
+  color: var(--encre);
+  border-radius: 6px 6px 18px 18px;
+  padding: 18px 18px 14px;
+  box-shadow: 0 18px 40px -18px rgba(0, 0, 0, 0.55);
+  counter-reset: groupe;
+}
+
+.sheet .hint {
+  color: #5d6a63;
+  text-align: left;
+  margin-bottom: 14px;
+}
+
+.sheet .hint strong {
+  color: var(--encre);
+  font-weight: 600;
+}
+
+#groups:empty::before {
+  content: "Aucun groupe pour l'instant. Ajoutez-en un pour commencer.";
+  display: block;
+  padding: 14px 0 18px;
+  color: #5d6a63;
+  font-size: 15px;
+  text-align: center;
+  border-top: 1px dashed #d8d2c4;
+}
+
 .group {
-  background: #ffffff;
-  padding: 15px;
-  border-radius: 16px;
-  margin-bottom: 12px;
-  box-shadow: 0 2px 6px rgba(0,0,0,0.08);
+  counter-increment: groupe;
+  padding: 12px 0 14px;
+  border-top: 1px dashed #d8d2c4;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  column-gap: 10px;
+}
+
+.group::before {
+  content: "Groupe " counter(groupe);
+  grid-column: 1 / -1;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--kraft-fonce);
+  margin-bottom: 6px;
 }
 
 input {
   width: 100%;
-  padding: 12px;
+  padding: 11px 12px;
+  font-family: var(--sans);
   font-size: 16px;
-  border-radius: 12px;
-  border: 1px solid #d1d1d6;
+  color: var(--encre);
+  background: #fff;
+  border: 1px solid #ddd6c8;
+  border-radius: 10px;
   outline: none;
-  transition: border 0.2s;
-  box-sizing: border-box; /* correction pour que le input reste dans le conteneur */
-  -webkit-appearance: none; /* uniformise les inputs sur iOS */
+  transition: border-color 0.2s, box-shadow 0.2s;
+  -webkit-appearance: none;
+}
+
+input::placeholder {
+  color: #a5a094;
+}
+
+input:focus-visible {
+  outline: none;
 }
 
 input:focus {
-  border-color: #007aff;
+  border-color: var(--sapin-clair);
+  box-shadow: 0 0 0 3px rgba(35, 75, 61, 0.15);
 }
 
-/* Buttons */
+/* ---------- Boutons ---------- */
+
 button {
-  width: 100%;
-  padding: 15px;
+  font-family: var(--sans);
   font-size: 17px;
-  border-radius: 16px;
+  font-weight: 600;
   border: none;
   cursor: pointer;
-  transition: all 0.2s ease;
-  -webkit-tap-highlight-color: transparent; /* supprime le surlignage sur iOS */
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 0.2s, transform 0.1s, opacity 0.2s;
+}
+
+button:active {
+  transform: scale(0.98);
 }
 
 .btn-primary {
-  background: #007aff;
+  display: block;
+  width: 100%;
+  padding: 16px;
+  margin-top: 14px;
+  border-radius: 14px;
+  background: var(--airelle);
   color: #fff;
-  margin-top: 10px;
-  box-shadow: 0 3px 6px rgba(0,0,0,0.12);
+  box-shadow: 0 8px 20px -10px rgba(179, 38, 62, 0.8);
 }
 
 .btn-primary:hover {
-  background: #005ecb;
+  background: var(--airelle-fonce);
+}
+
+.btn-add {
+  display: block;
+  width: 100%;
+  padding: 12px;
+  margin-top: 4px;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--sapin-clair);
+  border: 1.5px dashed #c9c1ae;
+  font-size: 15px;
+}
+
+.btn-add:hover {
+  background: #f1ede3;
+}
+
+.btn-ghost {
+  display: block;
+  width: 100%;
+  padding: 13px;
+  margin: 0 0 22px;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--neige);
+  border: 1px solid rgba(250, 248, 243, 0.3);
+  font-size: 15px;
+}
+
+.btn-ghost:hover {
+  background: rgba(250, 248, 243, 0.06);
+}
+
+.deleteGroupBtn {
+  padding: 8px 4px;
+  background: transparent;
+  color: #8a8478;
+  font-size: 14px;
+  font-weight: 400;
+}
+
+.deleteGroupBtn:hover {
+  color: var(--airelle);
+}
+
+.btn-secondary {
+  display: block;
+  width: 100%;
+  margin-top: 10px;
+  padding: 10px;
+  border-radius: 10px;
+  background: var(--or);
+  color: var(--encre);
+  font-size: 15px;
+}
+
+.btn-secondary:hover {
+  background: #c99a3f;
+}
+
+/* ---------- Tirage de l'an dernier ---------- */
+
+.lastYear {
+  background: var(--sapin-clair);
+  border: 1px solid rgba(214, 168, 79, 0.45);
+  border-radius: 14px;
+  padding: 14px 16px;
+  margin-bottom: 16px;
+  font-size: 15px;
+  color: var(--neige);
+}
+
+/* ---------- Messages ---------- */
+
+.message {
+  padding: 12px 14px;
+  border-radius: 10px;
+  font-size: 15px;
+  line-height: 1.45;
+  margin: 14px 0 0;
+}
+
+.message-error {
+  background: #fbe9eb;
+  color: var(--airelle-fonce);
+  border-left: 4px solid var(--airelle);
+}
+
+.message-info {
+  background: #f3ecdc;
+  color: #6b5328;
+  border-left: 4px solid var(--or);
+}
+
+/* ---------- Étiquettes cadeau (tirage) ---------- */
+
+#participants .hint {
+  margin-bottom: 20px;
 }
 
 #participantList {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  margin-top: 15px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 14px 12px;
 }
 
-/* Participant buttons with flip + fade */
 .participantBtn {
-  perspective: 1000px;
-  display: block;       /* chaque bouton occupe sa ligne */
-  width: 100%;
-  margin-bottom: 12px;  /* espacement vertical */
   position: relative;
-  height: 50px;         /* hauteur fixe pour le flip */
-  font-size: 0;
-  cursor: pointer;
-  border: none;
+  height: 82px;
+  padding: 0;
   background: none;
-  -webkit-tap-highlight-color: transparent;
+  perspective: 900px;
+  font-size: 0;
+}
+
+.participantBtn:active {
+  transform: none;
 }
 
 .participantBtn .front,
 .participantBtn .back {
+  position: absolute;
+  inset: 0;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  width: 100%;
-  height: 100%;
-  border-radius: 16px;
-  font-size: 16px;
+  padding: 0 14px 0 30px;
+  /* forme d'étiquette : coin gauche biseauté */
+  clip-path: polygon(18px 0, 100% 0, 100% 100%, 18px 100%, 0 50%);
+  border-radius: 0 10px 10px 0;
   backface-visibility: hidden;
-  transition: transform 0.6s, opacity 0.6s;
+  -webkit-backface-visibility: hidden;
+  transition: transform 0.6s cubic-bezier(0.3, 0.7, 0.3, 1), background-color 0.3s;
+  text-align: center;
+  line-height: 1.2;
+}
+
+/* l'œillet de l'étiquette */
+.participantBtn .front::before,
+.participantBtn .back::before {
+  content: "";
   position: absolute;
-  top: 0;
-  left: 0;
+  left: 14px;
+  top: 50%;
+  width: 9px;
+  height: 9px;
+  margin-top: -4.5px;
+  border-radius: 50%;
+  background: var(--sapin);
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.35);
 }
 
 .participantBtn .front {
-  background: #34c759;
-  color: #fff;
-  opacity: 1;
+  background: var(--kraft);
+  color: var(--encre);
+  font-family: var(--serif);
+  font-size: 19px;
+}
+
+.participantBtn .front small {
+  display: block;
+  margin-top: 4px;
+  font-family: var(--sans);
+  font-size: 12px;
+  font-weight: 600;
 }
 
 .participantBtn .back {
-  background: #d1d1d6;
-  color: #1c1c1e;
+  background: var(--airelle);
+  color: #fff;
   transform: rotateY(180deg);
-  opacity: 0;
+  font-family: var(--serif);
+  font-size: 20px;
 }
 
-/* flip toggle */
+.participantBtn .back small {
+  display: block;
+  font-family: var(--sans);
+  font-size: 12px;
+  opacity: 0.85;
+  margin-bottom: 2px;
+}
+
 .participantBtn.flipped .front {
-  transform: rotateY(180deg);
-  opacity: 0;
+  transform: rotateY(-180deg);
 }
 
 .participantBtn.flipped .back {
   transform: rotateY(0deg);
-  opacity: 1;
 }
 
-/* Hidden class */
-.hidden {
-  display: none;
+.participantBtn.armed .front {
+  background: var(--or);
 }
 
-/* Bouton supprimer groupe */
-.deleteGroupBtn {
-  background: #ff3b30; /* rouge iOS */
-  color: #fff;
-  border: none;
-  border-radius: 12px;
-  padding: 6px 10px;
-  font-size: 14px;
-  cursor: pointer;
-  margin-top: 8px;
-  transition: background 0.2s;
+.participantBtn.seen .front {
+  background: var(--sapin-clair);
+  color: var(--brume);
 }
 
-.deleteGroupBtn:hover {
-  background: #c1271d;
+.participantBtn.seen .front::before {
+  background: var(--sapin);
+  box-shadow: 0 0 0 2px rgba(185, 201, 191, 0.3);
 }
 
-/* Ajustements iOS supplémentaires */
-button:active,
-input:active {
-  transform: scale(0.98); /* petit effet tactile */
-  transition: transform 0.1s;
-}
-footer {
-  margin-top: 30px;
-  padding: 15px;
+.progress {
   text-align: center;
   font-size: 14px;
-  color: #6e6e73;
+  color: var(--brume);
+  margin: 20px 0 0;
+}
+
+/* ---------- Pied de page ---------- */
+
+footer {
+  max-width: 460px;
+  margin: 0 auto;
+  padding: 28px 20px calc(24px + env(safe-area-inset-bottom));
+  text-align: center;
+  font-size: 13px;
+  color: var(--brume);
 }
 
 footer a {
-  color: #6e6e73;
+  color: var(--brume);
   text-decoration: none;
 }
 
@@ -187,36 +477,39 @@ footer a:hover {
   text-decoration: underline;
 }
 
-#about {
-  margin-top: 40px;
-  padding: 20px;
-  border-top: 1px solid #e5e5ea;
-  font-size: 15px;
-  color: #3a3a3c;
+footer .coffee-link {
+  white-space: nowrap;
+  color: var(--or);
+  font-weight: 600;
+  margin-left: 4px;
 }
 
-#about h2 {
-  font-size: 18px;
-  margin-bottom: 10px;
-  color: #1c1c1e;
+/* ---------- Pages À propos / Confidentialité ---------- */
+
+main {
+  max-width: 640px;
+  margin: 32px max(16px, calc((100% - 640px) / 2)) 0;
+  padding: 26px 24px;
+  background: var(--neige);
+  color: var(--encre);
+  border-radius: 6px 6px 18px 18px;
+  line-height: 1.65;
+  box-shadow: 0 18px 40px -18px rgba(0, 0, 0, 0.55);
 }
 
-#about p {
-  margin-bottom: 10px;
-  line-height: 1.5;
-}
-.coffee-link {
-  margin-left: 6px;
-  font-weight: 500;
-  color: #007aff;
-  text-decoration: none;
+main h1 {
+  color: var(--encre);
+  font-size: 34px;
+  line-height: 1.15;
+  margin-bottom: 18px;
 }
 
-.coffee-link:hover {
-  text-decoration: underline;
+main a {
+  color: var(--airelle);
 }
 
-/* Loader (anciennement en style inline) */
+/* ---------- Loader (splash) ---------- */
+
 #loader {
   position: fixed;
   inset: 0;
@@ -226,7 +519,7 @@ footer a:hover {
   align-items: center;
   flex-direction: column;
   z-index: 9999;
-  transition: opacity 0.4s;
+  transition: opacity 0.5s;
 }
 
 #loader img {
@@ -235,74 +528,14 @@ footer a:hover {
   margin-bottom: 20px;
 }
 
-#loader.loader-hide {
-  opacity: 0;
-  pointer-events: none;
-}
+/* ---------- Accessibilité : mouvements réduits ---------- */
 
-/* Messages intégrés (remplacent les alertes) */
-.message {
-  padding: 12px 14px;
-  border-radius: 12px;
-  font-size: 15px;
-  line-height: 1.4;
-  margin: 10px 0;
+@media (prefers-reduced-motion: reduce) {
+  .participantBtn .front,
+  .participantBtn .back {
+    transition: background-color 0.2s;
+  }
+  .participantBtn.flipped .front { opacity: 0; }
+  .participantBtn.flipped .back { opacity: 1; }
+  #loader { transition: none; }
 }
-
-.message-error {
-  background: #ffe5e3;
-  color: #b3261e;
-  border: 1px solid #ffb4ab;
-}
-
-.message-info {
-  background: #e5f1ff;
-  color: #0a4fa3;
-  border: 1px solid #b3d4ff;
-}
-
-/* Proposition du tirage de l'an dernier */
-.lastYear {
-  background: #fff;
-  border-radius: 16px;
-  padding: 12px 15px;
-  margin-bottom: 12px;
-  font-size: 14px;
-  color: #3a3a3c;
-  box-shadow: 0 2px 6px rgba(0,0,0,0.08);
-}
-
-.btn-secondary {
-  margin-top: 8px;
-  padding: 10px;
-  font-size: 15px;
-  background: #e5f1ff;
-  color: #007aff;
-}
-
-.btn-secondary:hover {
-  background: #d4e7ff;
-}
-
-/* Révélation : confirmation et participants déjà passés */
-.participantBtn.armed .front {
-  background: #ff9500;
-  font-size: 15px;
-}
-
-.participantBtn.seen .front {
-  background: #8e8e93;
-}
-
-.progress {
-  text-align: center;
-  font-size: 14px;
-  color: #6e6e73;
-  margin-top: 4px;
-}
-
-/* Bouton "Modifier les groupes" */
-#editGroups {
-  margin-bottom: 10px;
-}
-

@@ -7,6 +7,7 @@ const addGroupBtn = document.getElementById("addGroup");
 const drawBtn = document.getElementById("draw");
 const editBtn = document.getElementById("editGroups");
 const lastYearBox = document.getElementById("lastYear");
+const editorSection = document.getElementById("editor");
 
 addGroupBtn.addEventListener("click", () => { addGroup(); saveGroups(); });
 drawBtn.addEventListener("click", draw);
@@ -97,7 +98,8 @@ function addGroup(value = "") {
 
   const deleteBtn = document.createElement("button");
   deleteBtn.type = "button";
-  deleteBtn.textContent = "Supprimer le groupe";
+  deleteBtn.textContent = "Retirer";
+  deleteBtn.setAttribute("aria-label", "Retirer ce groupe");
   deleteBtn.className = "deleteGroupBtn";
   deleteBtn.addEventListener("click", () => {
     div.remove();
@@ -120,10 +122,8 @@ function saveGroups() {
 
 function loadGroups() {
   const saved = storageGet(STORAGE_GROUPS);
-  if (Array.isArray(saved) && saved.length > 0) {
+  if (Array.isArray(saved)) {
     saved.forEach(v => addGroup(typeof v === "string" ? v : ""));
-  } else {
-    addGroup(); // un premier groupe vide dès l'ouverture
   }
 }
 
@@ -306,9 +306,7 @@ function setupLastYear() {
 /* ---------- Mode révélation « un par un » ---------- */
 
 function showEditor() {
-  groupsDiv.classList.remove("hidden");
-  addGroupBtn.classList.remove("hidden");
-  drawBtn.classList.remove("hidden");
+  editorSection.classList.remove("hidden");
   editBtn.classList.add("hidden");
   participantDiv.classList.add("hidden"); // on masque l'ancien tirage
   participantListDiv.innerHTML = "";
@@ -317,9 +315,7 @@ function showEditor() {
 }
 
 function startSecretMode(names) {
-  groupsDiv.classList.add("hidden");
-  addGroupBtn.classList.add("hidden");
-  drawBtn.classList.add("hidden");
+  editorSection.classList.add("hidden");
   editBtn.classList.remove("hidden");
   participantDiv.classList.remove("hidden");
   lastYearBox.classList.add("hidden");
@@ -333,7 +329,7 @@ function startSecretMode(names) {
 
     const front = document.createElement("div");
     front.className = "front";
-    front.textContent = name;
+    setFront(front, name);
 
     const back = document.createElement("div");
     back.className = "back";
@@ -359,7 +355,7 @@ function onParticipantClick(btn) {
     // désarmer les autres boutons
     participantListDiv.querySelectorAll(".participantBtn.armed").forEach(disarm);
     btn.classList.add("armed");
-    front.textContent = `C'est bien toi, ${name} ? Touche pour voir`;
+    setFront(front, name, "C'est toi ? Touche encore");
     btn._armTimer = setTimeout(() => disarm(btn), CONFIRM_DURATION);
     return;
   }
@@ -371,13 +367,30 @@ function onParticipantClick(btn) {
 function disarm(btn) {
   clearTimeout(btn._armTimer);
   btn.classList.remove("armed");
-  btn.querySelector(".front").textContent =
-    (btn.classList.contains("seen") ? "✓ " : "") + btn.dataset.name;
+  setFront(
+    btn.querySelector(".front"),
+    btn.dataset.name,
+    btn.classList.contains("seen") ? "✓ déjà vu" : ""
+  );
+}
+
+// Contenu de la face avant d'une étiquette : prénom + petite mention facultative
+function setFront(front, name, note = "") {
+  front.textContent = name;
+  if (note) {
+    const small = document.createElement("small");
+    small.textContent = note;
+    front.appendChild(small);
+  }
 }
 
 function revealRecipientFlip(btn) {
   const back = btn.querySelector(".back");
-  back.textContent = `🎁 ${tirage[btn.dataset.name]}`;
+  back.textContent = "";
+  const label = document.createElement("small");
+  label.textContent = "tu offres à";
+  back.appendChild(label);
+  back.appendChild(document.createTextNode(tirage[btn.dataset.name]));
   btn.classList.add("flipped");
 
   setTimeout(() => {
