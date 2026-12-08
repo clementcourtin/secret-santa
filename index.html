@@ -2,76 +2,35 @@
 <html lang="fr">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>SwapIt</title>
+  <meta name="description" content="SwapIt : organisez facilement un Secret Santa, avec des groupes et sans retomber sur la même personne que l'an dernier.">
+  <meta name="theme-color" content="#ffffff">
   <link rel="stylesheet" href="style.css">
-  <!-- Favicon classique pour navigateur -->
+
+  <!-- Icônes -->
   <link rel="icon" type="image/png" href="apple-touch-icon.png">
+  <link rel="apple-touch-icon" href="icon-180.png">
 
-  <!-- Icône iOS pour Web App -->
-  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <!-- PWA -->
+  <link rel="manifest" href="manifest.json">
 
-  <!-- Titre de la Web App iOS -->
-  <meta name="apple-mobile-web-app-title" content="SwapIt">
-
-  <!-- Option pour plein écran iOS -->
+  <!-- iOS PWA -->
   <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="SwapIt">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-
-<!-- PWA -->
-<link rel="manifest" href="manifest.json">
-
-<!-- iOS PWA -->
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="SwapIt">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-
-<!-- Icône iOS -->
-<link rel="apple-touch-icon" href="icon-180.png">
-
-<!-- Désactiver le zoom automatique -->
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-<link
-  rel="apple-touch-startup-image"
-  href="splash-1170x2532.png"
-  media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3)"
->
-
+  <link
+    rel="apple-touch-startup-image"
+    href="splash-1170x2532.png"
+    media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3)"
+  >
 </head>
-<script>
-  if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('/sw.js')
-      .then(() => console.log('Service Worker enregistré'))
-      .catch(err => console.log('Erreur SW :', err));
-  }
-</script>
-<script>
-  // Masquer le loader après que tout soit chargé
-  window.addEventListener('load', () => {
-    setTimeout(() => {
-		const loader = document.getElementById('loader');
-		loader.style.transition = 'opacity 0.5s';
-		loader.style.opacity = '0';
-		setTimeout(() => { loader.style.display = 'none'; }, 500);
-
-    }, 1500); // 0,8 seconde (ajuste si tu veux plus long)
-  });
-</script>
 
 <body>
 <!-- Loader splash -->
-<div id="loader" style="
-  position:fixed;
-  top:0; left:0;
-  width:100%; height:100%;
-  background:white;
-  display:flex;
-  justify-content:center;
-  align-items:center;
-  z-index:9999;
-  flex-direction:column;
-">
-<img src="splash-1170x2532.png" alt="SwapIt" style="width:200px; height:auto; margin-bottom:20px;">
+<div id="loader" aria-hidden="true">
+  <img src="splash-1170x2532.png" alt="">
 </div>
 
 <div class="container">
@@ -80,21 +39,30 @@
   <p class="hint">
     Entrez les noms par groupe, séparés par des virgules.<br>
     Les membres d'un groupe ne peuvent pas se piocher entre eux.<br>
-    Entrez entre parenthèses le nom de la personne piochée l'année précédente, le cas échéant.<br>
+    Entrez entre parenthèses le nom de la personne piochée l'année précédente, le cas échéant.
   </p>
+
+  <div id="lastYear" class="lastYear hidden">
+    <span class="lastYearText"></span>
+    <button type="button" class="btn-secondary">Éviter les tirages de l'an dernier</button>
+  </div>
 
   <div id="groups"></div>
 
-  <button id="addGroup" class="btn-primary">➕ Ajouter un groupe</button>
-  <button id="draw" class="btn-primary">🎲 Faire le tirage</button>
+  <div id="message" class="message hidden" role="alert"></div>
+
+  <button type="button" id="addGroup" class="btn-primary">➕ Ajouter un groupe</button>
+  <button type="button" id="draw" class="btn-primary">🎲 Faire le tirage</button>
+  <button type="button" id="editGroups" class="btn-primary hidden">✏️ Modifier les groupes</button>
 
   <div id="participants" class="hidden">
     <h2>Tirage</h2>
+    <p class="hint">Chacun touche son prénom (deux fois) pour découvrir à qui il offre un cadeau.</p>
     <div id="participantList"></div>
+    <p id="progress" class="progress"></p>
   </div>
 </div>
 
-<script src="script.js"></script>
 <footer>
   © Clément Courtin ·
   <a href="about.html">À propos</a> ·
@@ -108,5 +76,21 @@
     ☕ Offrir un café
   </a>
 </footer>
+
+<script src="script.js"></script>
+<script>
+  // Service worker (chemin relatif : fonctionne aussi dans un sous-dossier, ex. GitHub Pages)
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('./sw.js')
+      .catch(err => console.log('Erreur SW :', err));
+  }
+
+  // Masquer le loader dès que la page est prête
+  window.addEventListener('load', () => {
+    const loader = document.getElementById('loader');
+    loader.classList.add('loader-hide');
+    setTimeout(() => { loader.style.display = 'none'; }, 400);
+  });
+</script>
 </body>
 </html>

@@ -1,7 +1,10 @@
 {
   "name": "SwapIt",
   "short_name": "SwapIt",
+  "description": "Organisez facilement un Secret Santa.",
+  "lang": "fr",
   "start_url": "./index.html",
+  "scope": "./",
   "display": "standalone",
   "background_color": "#ffffff",
   "theme_color": "#ffffff",

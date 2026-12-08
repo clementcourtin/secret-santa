@@ -215,6 +215,94 @@ footer a:hover {
 .coffee-link:hover {
   text-decoration: underline;
 }
-* {
-  -webkit-tap-highlight-color: transparent;
+
+/* Loader (anciennement en style inline) */
+#loader {
+  position: fixed;
+  inset: 0;
+  background: #fff;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-direction: column;
+  z-index: 9999;
+  transition: opacity 0.4s;
 }
+
+#loader img {
+  width: 200px;
+  height: auto;
+  margin-bottom: 20px;
+}
+
+#loader.loader-hide {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Messages intégrés (remplacent les alertes) */
+.message {
+  padding: 12px 14px;
+  border-radius: 12px;
+  font-size: 15px;
+  line-height: 1.4;
+  margin: 10px 0;
+}
+
+.message-error {
+  background: #ffe5e3;
+  color: #b3261e;
+  border: 1px solid #ffb4ab;
+}
+
+.message-info {
+  background: #e5f1ff;
+  color: #0a4fa3;
+  border: 1px solid #b3d4ff;
+}
+
+/* Proposition du tirage de l'an dernier */
+.lastYear {
+  background: #fff;
+  border-radius: 16px;
+  padding: 12px 15px;
+  margin-bottom: 12px;
+  font-size: 14px;
+  color: #3a3a3c;
+  box-shadow: 0 2px 6px rgba(0,0,0,0.08);
+}
+
+.btn-secondary {
+  margin-top: 8px;
+  padding: 10px;
+  font-size: 15px;
+  background: #e5f1ff;
+  color: #007aff;
+}
+
+.btn-secondary:hover {
+  background: #d4e7ff;
+}
+
+/* Révélation : confirmation et participants déjà passés */
+.participantBtn.armed .front {
+  background: #ff9500;
+  font-size: 15px;
+}
+
+.participantBtn.seen .front {
+  background: #8e8e93;
+}
+
+.progress {
+  text-align: center;
+  font-size: 14px;
+  color: #6e6e73;
+  margin-top: 4px;
+}
+
+/* Bouton "Modifier les groupes" */
+#editGroups {
+  margin-bottom: 10px;
+}
+
