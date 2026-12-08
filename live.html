@@ -122,6 +122,22 @@
       <p class="hint">Rangez chacun dans sa famille : les membres d'une même famille ne se piochent pas.</p>
       <div id="hostPlayers"></div>
 
+      <form id="manualForm" class="manual-form hidden">
+        <label class="field">
+          <span>Prénom</span>
+          <input type="text" id="manualName" maxlength="30" autocomplete="off">
+        </label>
+        <label class="field">
+          <span>A pioché les années précédentes</span>
+          <input type="text" id="manualPrev" maxlength="200" placeholder="Facultatif, ex. Tom, Léa" autocomplete="off">
+        </label>
+        <div class="manual-actions">
+          <button type="submit" class="btn-secondary">Ajouter</button>
+          <button type="button" id="manualCancel" class="btn-link">Annuler</button>
+        </div>
+      </form>
+      <button type="button" id="addManualBtn" class="btn-add">+ Ajouter quelqu'un sans téléphone</button>
+
       <div class="subsection">
         <h3>Exclusions</h3>
         <p class="hint">Pour deux personnes qui ne doivent pas se piocher. Touchez la flèche pour n'interdire qu'un sens.</p>
@@ -157,6 +173,11 @@
   <section id="screenHostDone" class="screen hidden">
     <h2>Tirage lancé</h2>
     <p class="hint">Chacun découvre son tirage sur son téléphone.</p>
+      <div class="manualReveal hidden">
+        <h3 class="list-title">Sans téléphone</h3>
+        <p class="hint">Passez-leur votre téléphone : chacun touche son étiquette, puis la touche encore pour voir son tirage.</p>
+        <div class="manualTags tag-grid"></div>
+      </div>
     <h3 class="list-title">Ont découvert leur tirage <span id="seenCount"></span></h3>
     <ul id="seenList" class="name-list"></ul>
       <button type="button" class="btn-ghost recapBtn">Voir tous les tirages</button>
@@ -185,6 +206,11 @@
       Le jour J, une personne commence par offrir son cadeau. Celle qui vient de le recevoir offre le sien, et ainsi de suite jusqu'à boucler la chaîne.
     </div>
     <div id="hostSeenBlock" class="hidden">
+        <div class="manualReveal hidden">
+          <h3 class="list-title">Sans téléphone</h3>
+          <p class="hint">Passez-leur votre téléphone : chacun touche son étiquette, puis la touche encore pour voir son tirage.</p>
+          <div class="manualTags tag-grid"></div>
+        </div>
       <h3 class="list-title">Ont découvert leur tirage <span class="seenCount2"></span></h3>
       <ul id="seenList2" class="name-list"></ul>
       <button type="button" class="btn-ghost recapBtn">Voir tous les tirages</button>

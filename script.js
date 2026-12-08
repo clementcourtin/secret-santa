@@ -80,7 +80,7 @@ function loadProfiles() {
       current: "t1",
       list: {
         t1: {
-          name: "Mon tirage",
+          name: "Ma liste",
           groups: storageGet(STORAGE_GROUPS) || [],
           exclusions: storageGet(STORAGE_EXCLUSIONS) || [],
           options: storageGet(STORAGE_OPTIONS) || {},
@@ -91,6 +91,8 @@ function loadProfiles() {
     saveProfiles();
   }
   if (!profiles.list[profiles.current]) profiles.current = Object.keys(profiles.list)[0];
+  // Ancien nom par défaut, moins clair
+  Object.values(profiles.list).forEach(p => { if (p.name === "Mon tirage") p.name = "Ma liste"; });
 }
 
 function saveProfiles() {
@@ -108,30 +110,41 @@ function profileSet(field, value) {
   saveProfiles();
 }
 
-const profileSelect = document.getElementById("profileSelect");
+const profileTabs = document.getElementById("profileTabs");
+const profileTitle = document.getElementById("profileTitle");
 const profileName = document.getElementById("profileName");
+const renameBtn = document.getElementById("renameProfile");
+const renameRow = document.getElementById("renameRow");
+const renameDone = document.getElementById("renameDone");
 const deleteProfileBtn = document.getElementById("deleteProfile");
 
 function renderProfiles() {
-  profileSelect.innerHTML = "";
+  profileTabs.innerHTML = "";
   Object.entries(profiles.list).forEach(([id, p]) => {
-    const o = document.createElement("option");
-    o.value = id;
-    o.textContent = p.name || "Sans nom";
-    profileSelect.appendChild(o);
+    const tab = document.createElement("button");
+    tab.type = "button";
+    tab.className = "list-tab";
+    tab.setAttribute("role", "tab");
+    tab.setAttribute("aria-selected", String(id === profiles.current));
+    tab.textContent = p.name || "Sans nom";
+    tab.addEventListener("click", () => { if (id !== profiles.current) switchProfile(id); });
+    profileTabs.appendChild(tab);
   });
-  const add = document.createElement("option");
-  add.value = "__new";
-  add.textContent = "+ Nouveau tirage";
-  profileSelect.appendChild(add);
-  profileSelect.value = profiles.current;
-  profileName.value = currentProfile().name || "";
+  const add = document.createElement("button");
+  add.type = "button";
+  add.className = "list-tab list-tab-add";
+  add.textContent = "+ Nouvelle liste";
+  add.addEventListener("click", createProfile);
+  profileTabs.appendChild(add);
+
+  profileTitle.textContent = currentProfile().name || "Sans nom";
   deleteProfileBtn.classList.toggle("hidden", Object.keys(profiles.list).length < 2);
 }
 
 function switchProfile(id) {
   profiles.current = id;
   saveProfiles();
+  closeRename();
   groupsDiv.innerHTML = "";
   exclusionsDiv.innerHTML = "";
   loadGroups();
@@ -143,37 +156,49 @@ function switchProfile(id) {
   hideMessage();
 }
 
-profileSelect.addEventListener("change", () => {
-  if (profileSelect.value !== "__new") {
-    switchProfile(profileSelect.value);
-    return;
-  }
+function createProfile() {
   const id = `t${Date.now().toString(36)}`;
-  profiles.list[id] = { name: `Tirage ${Object.keys(profiles.list).length + 1}`, groups: [], exclusions: [], options: {}, lastDraw: null };
+  profiles.list[id] = { name: "Nouvelle liste", groups: [], exclusions: [], options: {}, lastDraw: null };
   switchProfile(id);
+  openRename();
+}
+
+function openRename() {
+  renameRow.classList.remove("hidden");
+  profileTitle.parentElement.classList.add("hidden");
+  profileName.value = currentProfile().name || "";
   profileName.focus();
   profileName.select();
-});
+}
+
+function closeRename() {
+  renameRow.classList.add("hidden");
+  profileTitle.parentElement.classList.remove("hidden");
+  resetDeleteBtn();
+}
+
+renameBtn.addEventListener("click", openRename);
+renameDone.addEventListener("click", closeRename);
+profileName.addEventListener("keydown", e => { if (e.key === "Enter") closeRename(); });
 
 profileName.addEventListener("input", () => {
   currentProfile().name = profileName.value.trim();
   saveProfiles();
-  const option = profileSelect.querySelector(`option[value="${profiles.current}"]`);
-  if (option) option.textContent = profileName.value.trim() || "Sans nom";
+  renderProfiles();
 });
+
+function resetDeleteBtn() {
+  delete deleteProfileBtn.dataset.armed;
+  deleteProfileBtn.textContent = "Supprimer cette liste";
+}
 
 deleteProfileBtn.addEventListener("click", () => {
   if (!deleteProfileBtn.dataset.armed) {
     deleteProfileBtn.dataset.armed = "1";
-    deleteProfileBtn.textContent = `Toucher encore pour supprimer « ${currentProfile().name || "Sans nom"} »`;
-    setTimeout(() => {
-      delete deleteProfileBtn.dataset.armed;
-      deleteProfileBtn.textContent = "Supprimer ce tirage";
-    }, 3000);
+    deleteProfileBtn.textContent = "Toucher encore pour supprimer";
+    setTimeout(resetDeleteBtn, 3000);
     return;
   }
-  delete deleteProfileBtn.dataset.armed;
-  deleteProfileBtn.textContent = "Supprimer ce tirage";
   delete profiles.list[profiles.current];
   switchProfile(Object.keys(profiles.list)[0]);
 });

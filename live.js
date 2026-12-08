@@ -10,7 +10,8 @@
  *
  * Structure de la base (rooms/{CODE}) :
  *   host, createdAt, status ("lobby" | "drawn"), hostOnly, drawAt, chain
- *   players/{uid}: { name, prev, pub, joinedAt }
+ *   players/{uid}: { name, prev, pub, joinedAt }  (pub = "manual" : ajouté par le
+ *                  meneur, sans téléphone ; son tirage s'affiche chez le meneur)
  *   config: { families: {uid: n}, exclusions: {id: {a, b, both}}, options: {...} }
  *   results/{uid}: { epk, iv, ct }
  *   seen/{uid}: true
@@ -316,10 +317,14 @@ function render() {
   if (room.status === "drawn") {
     if (room.results?.[backend.uid]) {
       startResult();
-      if (isHost()) renderSeen($("seenList2"), document.querySelector(".seenCount2"), $("hostSeenBlock"));
+      if (isHost()) {
+        renderSeen($("seenList2"), document.querySelector(".seenCount2"), $("hostSeenBlock"));
+        renderManualReveal();
+      }
     } else if (isHost()) {
       show("screenHostDone");
       renderSeen($("seenList"), $("seenCount"));
+      renderManualReveal();
     } else if (!resultStarted) {
       showMissed("Tirage déjà fait", "Ce tirage a été lancé sans toi. Demande au meneur de créer une nouvelle partie.");
     }
@@ -693,6 +698,12 @@ function renderHost() {
     const name = document.createElement("strong");
     name.textContent = p.name + (uid === backend.uid ? " (vous)" : "");
     info.appendChild(name);
+    if (isManual(p)) {
+      const badge = document.createElement("small");
+      badge.className = "manual-badge";
+      badge.textContent = "Sans téléphone";
+      info.appendChild(badge);
+    }
     if (p.prev) {
       const prev = document.createElement("small");
       prev.textContent = `Les années précédentes : ${p.prev}`;
@@ -732,6 +743,129 @@ function renderHost() {
   });
 
   renderHostExclusions(players);
+}
+
+/* ---------- Personnes sans téléphone (ajoutées par le meneur) ---------- */
+
+const MANUAL = "manual";
+const isManual = p => p?.pub === MANUAL;
+
+function toggleManualForm(open) {
+  $("manualForm").classList.toggle("hidden", !open);
+  $("addManualBtn").classList.toggle("hidden", open);
+  if (open) {
+    $("manualName").value = "";
+    $("manualPrev").value = "";
+    $("manualName").focus();
+  }
+  hideHostMessage();
+}
+
+$("addManualBtn").addEventListener("click", () => toggleManualForm(true));
+$("manualCancel").addEventListener("click", () => toggleManualForm(false));
+
+$("manualForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const name = $("manualName").value.trim().replace(/\s+/g, " ");
+  if (!name) { $("manualName").focus(); return; }
+  const taken = Object.values(room.players || {}).some(p => normalize(p.name) === normalize(name));
+  if (taken) {
+    hostMessage(`« ${name} » est déjà dans la partie. Ajoutez une initiale (ex. « ${name} B. »).`);
+    return;
+  }
+  const id = `m${Date.now().toString(36)}${Math.floor(Math.random() * 1e4)}`;
+  try {
+    await backend.set(`rooms/${code}/players/${id}`, {
+      name,
+      prev: $("manualPrev").value.trim(),
+      pub: MANUAL,
+      joinedAt: backend.serverTimestamp()
+    });
+    toggleManualForm(false);
+  } catch (err) {
+    hostMessage("Impossible d'ajouter cette personne. Vérifiez votre connexion.");
+  }
+});
+
+// Après le tirage : étiquettes à retourner sur le téléphone du meneur
+const manualKey = () => `swapit-live-manual-${code}`;
+
+function renderManualReveal() {
+  const results = store.get(manualKey()) || {};
+  const ids = Object.keys(results).filter(id => room.players?.[id]);
+  document.querySelectorAll(".manualReveal").forEach(block => {
+    block.classList.toggle("hidden", ids.length === 0);
+    const grid = block.querySelector(".manualTags");
+    if (grid.dataset.signature === ids.join()) {
+      grid.querySelectorAll(".participantBtn").forEach(btn => {
+        if (room.seen?.[btn.dataset.id] && !btn.classList.contains("seen")) {
+          btn.classList.add("seen");
+          disarmTag(btn);
+        }
+      });
+      return;
+    }
+    grid.dataset.signature = ids.join();
+    grid.innerHTML = "";
+    ids.forEach(id => grid.appendChild(makeManualTag(id, room.players[id].name, results[id])));
+  });
+}
+
+function makeManualTag(id, name, receiver) {
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "participantBtn";
+  btn.dataset.id = id;
+  btn.dataset.name = name;
+  if (room.seen?.[id]) btn.classList.add("seen");
+
+  const front = document.createElement("div");
+  front.className = "front";
+  const back = document.createElement("div");
+  back.className = "back";
+  back.setAttribute("aria-live", "polite");
+  btn.append(front, back);
+  disarmTag(btn);
+
+  btn.addEventListener("click", () => {
+    if (btn.classList.contains("flipped")) return;
+    if (!btn.classList.contains("armed")) {
+      document.querySelectorAll(".manualTags .participantBtn.armed").forEach(disarmTag);
+      btn.classList.add("armed");
+      setTagFront(front, name, "C'est toi ? Touche encore");
+      btn._armTimer = setTimeout(() => disarmTag(btn), 3000);
+      return;
+    }
+    disarmTag(btn);
+    back.textContent = "";
+    const label = document.createElement("small");
+    label.textContent = "tu offres à";
+    back.append(label, document.createTextNode(receiver));
+    btn.classList.add("flipped");
+    setTimeout(() => {
+      btn.classList.remove("flipped");
+      back.textContent = "";
+      btn.classList.add("seen");
+      disarmTag(btn);
+      backend.set(`rooms/${code}/seen/${id}`, true).catch(() => {});
+    }, 3000);
+  });
+  return btn;
+}
+
+function setTagFront(front, name, note = "") {
+  front.textContent = name;
+  if (note) {
+    const small = document.createElement("small");
+    small.textContent = note;
+    front.appendChild(small);
+  }
+}
+
+function disarmTag(btn) {
+  clearTimeout(btn._armTimer);
+  btn.classList.remove("armed");
+  setTagFront(btn.querySelector(".front"), btn.dataset.name, btn.classList.contains("seen") ? "✓ déjà vu" : "");
 }
 
 // Double appui pour retirer quelqu'un (évite les erreurs sans boîte de dialogue)
@@ -873,9 +1007,12 @@ $("launchBtn").addEventListener("click", async () => {
   btn.textContent = "Tirage en cours…";
   try {
     const results = {};
+    const manual = {};
     for (const uid of ids) {
-      results[uid] = await encryptFor(players[uid].pub, players[draw[uid]].name);
+      if (isManual(players[uid])) manual[uid] = players[draw[uid]].name; // reste sur ce téléphone
+      else results[uid] = await encryptFor(players[uid].pub, players[draw[uid]].name);
     }
+    store.set(manualKey(), manual);
     // Copie gardée uniquement sur le téléphone du meneur, pour qu'il puisse voir le tirage complet
     rememberLedParty(ids.map(uid => [players[uid].name, players[draw[uid]].name]), options.singleChain);
     saveTemplate(players);
