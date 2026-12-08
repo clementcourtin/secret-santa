@@ -46,6 +46,8 @@
   <div id="lastYear" class="lastYear hidden">
     <span class="lastYearText"></span>
     <button type="button" class="btn-secondary">Éviter les tirages de l'an dernier</button>
+    <button type="button" id="lastDrawToggle" class="btn-text">Voir ce tirage</button>
+    <div id="lastDrawTable" class="draw-table-box hidden"></div>
   </div>
 
   <button type="button" id="editGroups" class="btn-ghost hidden">Modifier les groupes</button>
@@ -116,8 +118,8 @@
     </p>
     <div id="participantList"></div>
     <p id="progress" class="progress"></p>
-    <button type="button" id="recapBtn" class="btn-ghost recap-classic">Télécharger le récapitulatif</button>
-    <p class="hint small-hint">Pour le meneur, au cas où quelqu'un oublie : chaque ligne reste masquée tant qu'on ne touche pas «&nbsp;Afficher&nbsp;».</p>
+    <button type="button" id="recapBtn" class="btn-ghost recap-classic">Voir tous les tirages</button>
+    <div id="recapTable" class="draw-table-box hidden"></div>
   </section>
 </div>
 

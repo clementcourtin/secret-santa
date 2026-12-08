@@ -997,6 +997,7 @@ input[type="text"].code-input {
 }
 
 .countdown span {
+  white-space: nowrap;
   font-family: var(--serif);
   font-size: 140px;
   color: var(--neige);
@@ -1160,7 +1161,69 @@ input[type="text"].code-input {
 }
 
 .recapBtn {
-  margin-bottom: 6px;
+  margin-bottom: 10px;
+}
+
+/* Tableau du tirage complet (meneur) */
+.draw-table-box {
+  background: var(--neige);
+  color: var(--encre);
+  border-radius: 12px;
+  padding: 6px 14px 8px;
+  margin-bottom: 18px;
+}
+
+.my-draw .draw-table-box {
+  grid-column: 1 / -1;
+  margin: 6px 0 0;
+}
+
+.lastYear .draw-table-box {
+  margin: 8px 0 0;
+}
+
+.draw-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.draw-table th,
+.draw-table td {
+  text-align: left;
+  padding: 9px 4px;
+  border-top: 1px dashed #d8d2c4;
+  font-size: 15px;
+}
+
+.draw-table thead th {
+  border-top: none;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--kraft-fonce);
+}
+
+.draw-table tbody th {
+  font-weight: 600;
+  width: 50%;
+}
+
+.draw-table td {
+  font-family: var(--serif);
+  font-size: 17px;
+  color: var(--airelle);
+}
+
+.draw-table-note {
+  font-size: 13px;
+  color: #6b5328;
+  margin: 6px 0 4px;
+}
+
+.led-remove {
+  grid-column: 1 / -1;
+  justify-self: start;
+  padding: 6px 0 0;
+  font-size: 13px;
 }
 
 .prefilled {
@@ -1276,4 +1339,9 @@ input[type="text"].code-input {
   font-family: var(--sans);
   font-size: 14px;
   color: var(--brume);
+}
+
+/* « Prêts ? » : plus petit que les chiffres, toujours sur une ligne */
+.countdown span.word {
+  font-size: min(76px, 17vw);
 }

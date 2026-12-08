@@ -6,7 +6,7 @@
  * Confidentialité : chaque téléphone crée une paire de clés. Le meneur chiffre le
  * résultat de chacun avec la clé publique de son destinataire ; seul le bon téléphone
  * peut le lire. La base ne contient jamais le tirage en clair. Seul le téléphone
- * du meneur en garde une copie locale, pour le récapitulatif téléchargeable.
+ * du meneur en garde une copie locale, pour pouvoir consulter le tirage complet.
  *
  * Structure de la base (rooms/{CODE}) :
  *   host, createdAt, status ("lobby" | "drawn"), hostOnly, drawAt, chain
@@ -126,6 +126,7 @@ function route() {
     if (hash !== code) enterRoom(hash);
   } else {
     leaveRoom();
+    renderLedParties();
     renderMyDraws();
     show("screenHome");
   }
@@ -258,7 +259,6 @@ async function deleteRoom(btn) {
   }
   const old = code;
   try {
-    storage.removeItem(`swapit-live-recap-${old}`);
     storage.removeItem(`swapit-live-template-${old}`);
   } catch (e) { /* ignoré */ }
   store.set(HOSTED_KEY, (store.get(HOSTED_KEY) || []).filter(r => r.code !== old));
@@ -876,12 +876,8 @@ $("launchBtn").addEventListener("click", async () => {
     for (const uid of ids) {
       results[uid] = await encryptFor(players[uid].pub, players[draw[uid]].name);
     }
-    // Copie gardée uniquement sur le téléphone du meneur, pour le récapitulatif
-    store.set(`swapit-live-recap-${code}`, {
-      pairs: ids.map(uid => [players[uid].name, players[draw[uid]].name]),
-      chain: options.singleChain,
-      at: Date.now()
-    });
+    // Copie gardée uniquement sur le téléphone du meneur, pour qu'il puisse voir le tirage complet
+    rememberLedParty(ids.map(uid => [players[uid].name, players[draw[uid]].name]), options.singleChain);
     saveTemplate(players);
     draw = null;
     await backend.update(`rooms/${code}`, {
@@ -961,6 +957,7 @@ function runCountdown(ms) {
       if (label !== shown) {
         shown = label;
         number.textContent = label;
+        number.classList.toggle("word", label === "Prêts ?");
         number.classList.remove("pop");
         void number.offsetWidth; // relance l'animation
         number.classList.add("pop");
@@ -1001,19 +998,88 @@ function burst(target) {
   }
 }
 
-/* ---------- Récapitulatif (meneur) ---------- */
+/* ---------- Tirage complet (meneur) ---------- */
+
+const LED_KEY = "swapit-live-led";
+
+// Parties menées depuis ce téléphone, avec leur tirage complet (les 20 dernières)
+function loadLedParties() {
+  let list = store.get(LED_KEY);
+  if (!list) {
+    list = [];
+    // Reprise des copies de la version précédente
+    try {
+      Object.keys(storage).filter(k => k.startsWith("swapit-live-recap-")).forEach(k => {
+        const r = JSON.parse(storage.getItem(k));
+        if (r?.pairs) list.push({ code: k.slice("swapit-live-recap-".length), name: "", at: r.at, chain: !!r.chain, pairs: r.pairs });
+        storage.removeItem(k);
+      });
+    } catch (e) { /* ignoré */ }
+    store.set(LED_KEY, list);
+  }
+  return list;
+}
+
+function rememberLedParty(pairs, chain) {
+  const list = loadLedParties().filter(p => p.code !== code);
+  list.push({ code, name: partyName(), at: Date.now(), chain: !!chain, pairs });
+  store.set(LED_KEY, list.slice(-20));
+}
+
+const ledParty = c => loadLedParties().find(p => p.code === c) || null;
 
 document.querySelectorAll(".recapBtn").forEach(btn => {
-  btn.addEventListener("click", () => {
-    const recap = store.get(`swapit-live-recap-${code}`);
-    if (!recap) {
-      btn.textContent = "Récapitulatif indisponible sur ce téléphone";
-      btn.disabled = true;
-      return;
-    }
-    downloadRecap({ pairs: recap.pairs, chain: recap.chain, date: new Date(recap.at), label: partyName() ? `${partyName()} (partie ${code})` : `Mode soirée, partie ${code}` });
-  });
+  bindDrawToggle(btn, btn.nextElementSibling, () => ledParty(code));
 });
+
+function renderLedParties() {
+  const list = loadLedParties().slice().reverse();
+  $("ledParties").classList.toggle("hidden", list.length === 0);
+  const ul = $("ledList");
+  ul.innerHTML = "";
+  list.forEach(party => {
+    const li = document.createElement("li");
+    li.className = "my-draw";
+
+    const label = document.createElement("div");
+    label.className = "my-draw-label";
+    const title = document.createElement("strong");
+    title.textContent = party.name || `Partie ${party.code}`;
+    const meta = document.createElement("small");
+    const date = new Date(party.at).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
+    meta.textContent = `${date} · ${party.pairs.length} participants`;
+    label.append(title, meta);
+
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "btn-secondary my-draw-btn";
+
+    const box = document.createElement("div");
+    box.className = "draw-table-box hidden";
+
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "btn-text led-remove";
+    remove.textContent = "Retirer de la liste";
+    remove.addEventListener("click", () => {
+      if (!remove.dataset.armed) {
+        remove.dataset.armed = "1";
+        remove.textContent = "Toucher encore pour retirer";
+        setTimeout(() => { delete remove.dataset.armed; remove.textContent = "Retirer de la liste"; }, 3000);
+        return;
+      }
+      store.set(LED_KEY, loadLedParties().filter(p => p.code !== party.code));
+      renderLedParties();
+    });
+
+    li.append(label, btn, box);
+    bindDrawToggle(btn, box, () => party, ["Voir", "Masquer"]);
+    btn.addEventListener("click", () => remove.classList.toggle("hidden", box.classList.contains("hidden")));
+    remove.classList.add("hidden");
+    li.appendChild(remove);
+    ul.appendChild(li);
+  });
+}
 
 /* ---------- Qui a découvert son tirage (meneur) ---------- */
 

@@ -36,9 +36,18 @@ const CONFIRM_DURATION = 3000;
 let tirage = {};
 let tirageChain = false;
 
-document.getElementById("recapBtn").addEventListener("click", () => {
-  downloadRecap({ pairs: Object.entries(tirage), chain: tirageChain, label: currentProfile().name || "Tirage sur un seul téléphone" });
-});
+// Le meneur peut voir tout le tirage (au cas où quelqu'un oublie)
+const recapBtn = document.getElementById("recapBtn");
+const recapTable = document.getElementById("recapTable");
+bindDrawToggle(recapBtn, recapTable, () => ({ pairs: Object.entries(tirage), chain: tirageChain }));
+
+// Et le tirage précédent de ce tirage enregistré
+const lastDrawToggle = document.getElementById("lastDrawToggle");
+const lastDrawTable = document.getElementById("lastDrawTable");
+bindDrawToggle(lastDrawToggle, lastDrawTable, () => {
+  const saved = profileGet("lastDraw");
+  return saved?.draw ? { pairs: Object.entries(saved.draw), chain: !!saved.chain } : null;
+}, ["Voir ce tirage", "Masquer ce tirage"]);
 
 /* ---------- Stockage local (protégé : peut être indisponible) ---------- */
 
@@ -432,7 +441,7 @@ function draw() {
   }
 
   // On garde le tirage pour le proposer comme « tirage précédent » l'an prochain
-  profileSet("lastDraw", { year: new Date().getFullYear(), draw: tirage });
+  profileSet("lastDraw", { year: new Date().getFullYear(), at: Date.now(), chain: options.singleChain, draw: tirage });
 
   tirageChain = options.singleChain;
   chainHint.classList.toggle("hidden", !options.singleChain);
@@ -449,6 +458,7 @@ function draw() {
 /* ---------- Tirage de l'année précédente ---------- */
 
 function setupLastYear() {
+  closeDrawToggle(lastDrawToggle, lastDrawTable, ["Voir ce tirage", "Masquer ce tirage"]);
   const saved = profileGet("lastDraw");
   const currentYear = new Date().getFullYear();
   const offer = saved && saved.draw && saved.year < currentYear;
@@ -488,6 +498,7 @@ lastYearBox.querySelector("button").addEventListener("click", () => {
 /* ---------- Mode révélation « un par un » ---------- */
 
 function showEditor() {
+  closeDrawToggle(recapBtn, recapTable);
   editorSection.classList.remove("hidden");
   editBtn.classList.add("hidden");
   participantDiv.classList.add("hidden"); // on masque l'ancien tirage

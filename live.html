@@ -43,6 +43,12 @@
     <p class="or">ou</p>
     <button type="button" id="createRoomBtn" class="btn-ghost">Créer une partie et la mener</button>
 
+    <div id="ledParties" class="my-draws hidden">
+      <h3 class="list-title">Parties que j'ai menées</h3>
+      <p class="hint">Le tirage complet de chaque partie lancée depuis ce téléphone.</p>
+      <ul id="ledList" class="my-draws-list"></ul>
+    </div>
+
     <div id="myDraws" class="my-draws hidden">
       <h3 class="list-title">Mes tirages</h3>
       <p class="hint">Un trou de mémoire ? Ce que ce téléphone a pioché lors des dernières parties.</p>
@@ -153,8 +159,8 @@
     <p class="hint">Chacun découvre son tirage sur son téléphone.</p>
     <h3 class="list-title">Ont découvert leur tirage <span id="seenCount"></span></h3>
     <ul id="seenList" class="name-list"></ul>
-      <button type="button" class="btn-ghost recapBtn">Télécharger le récapitulatif</button>
-      <p class="hint small-hint">Au cas où quelqu'un oublie : chaque ligne reste masquée tant qu'on ne touche pas «&nbsp;Afficher&nbsp;».</p>
+      <button type="button" class="btn-ghost recapBtn">Voir tous les tirages</button>
+      <div class="draw-table-box hidden"></div>
     <button type="button" id="newRoomBtn" class="btn-ghost">Nouvelle partie</button>
       <button type="button" id="deleteRoomBtn" class="btn-text">Supprimer la partie</button>
       <p class="hint small-hint">Une fois que tout le monde a vu son tirage, vous pouvez supprimer la partie du serveur. Chacun garde son résultat sur son téléphone.</p>
@@ -181,8 +187,8 @@
     <div id="hostSeenBlock" class="hidden">
       <h3 class="list-title">Ont découvert leur tirage <span class="seenCount2"></span></h3>
       <ul id="seenList2" class="name-list"></ul>
-      <button type="button" class="btn-ghost recapBtn">Télécharger le récapitulatif</button>
-      <p class="hint small-hint">Au cas où quelqu'un oublie : chaque ligne reste masquée tant qu'on ne touche pas «&nbsp;Afficher&nbsp;».</p>
+      <button type="button" class="btn-ghost recapBtn">Voir tous les tirages</button>
+      <div class="draw-table-box hidden"></div>
       <button type="button" id="newRoomBtn2" class="btn-ghost">Nouvelle partie</button>
       <button type="button" id="deleteRoomBtn2" class="btn-text">Supprimer la partie</button>
       <p class="hint small-hint">Une fois que tout le monde a vu son tirage, vous pouvez supprimer la partie du serveur. Chacun garde son résultat sur son téléphone.</p>
