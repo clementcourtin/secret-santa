@@ -17,7 +17,7 @@ const optChain = document.getElementById("optChain");
 
 addGroupBtn.addEventListener("click", () => { addGroup().focus(); saveGroups(); });
 addExclusionBtn.addEventListener("click", () => { addExclusion().focus(); saveExclusions(); });
-drawBtn.addEventListener("click", () => { haptic("tap"); draw(); });
+drawBtn.addEventListener("click", draw);
 editBtn.addEventListener("click", showEditor);
 [optNoReciprocal, optChain].forEach(el => el.addEventListener("change", () => {
   saveOptions();
@@ -415,14 +415,12 @@ function onParticipantClick(btn) {
 
   if (!btn.classList.contains("armed")) {
     participantListDiv.querySelectorAll(".participantBtn.armed").forEach(disarm);
-    haptic("tap");
     btn.classList.add("armed");
     setFront(front, name, "C'est toi ? Touche encore");
     btn._armTimer = setTimeout(() => disarm(btn), CONFIRM_DURATION);
     return;
   }
 
-  haptic("success");
   disarm(btn);
   revealRecipientFlip(btn);
 }

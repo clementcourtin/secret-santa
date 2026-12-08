@@ -594,7 +594,6 @@ function hideHostMessage() {
 /* ---------- Lancement du tirage ---------- */
 
 $("launchBtn").addEventListener("click", async () => {
-  haptic("tap");
   hideHostMessage();
   const players = room.players || {};
   const ids = Object.keys(players);
@@ -693,12 +692,18 @@ async function startResult() {
   if (remaining > -2000 && !alreadySeen) {
     await runCountdown(remaining);
     show("screenResult");
-    presentTag(true, "Touche ton étiquette pour la retourner");
+    revealTag(true);
   } else {
     show("screenResult");
-    presentTag(false, alreadySeen ? "Touche l'étiquette pour revoir ton tirage" : "Touche ton étiquette pour la retourner");
+    $("revealBtn").classList.remove("hidden");
+    $("resultHint").textContent = alreadySeen ? "Touche le bouton pour revoir ton tirage." : "Le tirage a été lancé !";
   }
 }
+
+$("revealBtn").addEventListener("click", () => {
+  $("revealBtn").classList.add("hidden");
+  revealTag(false);
+});
 
 function runCountdown(ms) {
   return new Promise(resolve => {
@@ -723,8 +728,7 @@ function runCountdown(ms) {
         number.classList.remove("pop");
         void number.offsetWidth; // relance l'animation
         number.classList.add("pop");
-        // Vibre sur Android ; sur iPhone, seulement si l'écran vient d'être touché
-        if (label !== "Prêts ?") haptic("tap");
+        if (navigator.vibrate && label !== "Prêts ?") navigator.vibrate(30);
       }
       requestAnimationFrame(tick);
     };
@@ -732,41 +736,19 @@ function runCountdown(ms) {
   });
 }
 
-// L'étiquette arrive face cachée ; chacun la retourne d'un toucher.
-// Ce toucher permet le retour haptique sur iPhone et laisse à chacun le temps
-// de cacher son écran avant de découvrir son tirage.
-let tagReady = false;
-
-function presentTag(withEntrance, hint) {
+function revealTag(withEntrance) {
   const tag = $("resultTag");
   tag.classList.remove("entering", "revealed");
   void tag.offsetWidth;
   if (withEntrance) tag.classList.add("entering");
-  tag.classList.add("tappable");
-  $("resultHint").textContent = hint;
-  tagReady = false;
   setTimeout(() => {
-    tagReady = true;
-    tag.classList.add("waiting-flip");
-    if (withEntrance) haptic("double"); // l'étiquette se pose (Android)
-  }, withEntrance ? 900 : 0);
+    tag.classList.add("revealed");
+    burst(tag);
+    if (navigator.vibrate) navigator.vibrate([40, 60, 40]);
+    $("resultHint").textContent = "Garde le secret !";
+    backend.set(`rooms/${code}/seen/${backend.uid}`, true).catch(() => {});
+  }, withEntrance ? 900 : 150);
 }
-
-function flipTag() {
-  const tag = $("resultTag");
-  if (!tagReady || tag.classList.contains("revealed")) return;
-  haptic("success");
-  tag.classList.remove("waiting-flip", "tappable");
-  tag.classList.add("revealed");
-  burst(tag);
-  $("resultHint").textContent = "Garde le secret !";
-  backend.set(`rooms/${code}/seen/${backend.uid}`, true).catch(() => {});
-}
-
-$("resultTag").addEventListener("click", flipTag);
-$("resultTag").addEventListener("keydown", e => {
-  if (e.key === "Enter" || e.key === " ") { e.preventDefault(); flipTag(); }
-});
 
 // Quelques étoiles dorées qui jaillissent au moment de la révélation
 function burst(target) {
