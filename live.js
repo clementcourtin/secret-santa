@@ -728,7 +728,6 @@ function runCountdown(ms) {
         number.classList.remove("pop");
         void number.offsetWidth; // relance l'animation
         number.classList.add("pop");
-        if (navigator.vibrate && label !== "Prêts ?") navigator.vibrate(30);
       }
       requestAnimationFrame(tick);
     };
@@ -744,7 +743,6 @@ function revealTag(withEntrance) {
   setTimeout(() => {
     tag.classList.add("revealed");
     burst(tag);
-    if (navigator.vibrate) navigator.vibrate([40, 60, 40]);
     $("resultHint").textContent = "Garde le secret !";
     backend.set(`rooms/${code}/seen/${backend.uid}`, true).catch(() => {});
   }, withEntrance ? 900 : 150);
