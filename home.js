@@ -186,13 +186,12 @@
     $("groupName").textContent = group.name;
     $("groupRenameForm").classList.add("hidden");
     $("groupName").parentElement.classList.remove("hidden");
-    const names = SwapData.members(group);
-    $("groupMembers").textContent = names.length
-      ? `${plural(names.length, "personne")} : ${names.join(", ")}`
-      : "Aucun participant pour l'instant.";
+    renderGroupSettings(group);
     $("groupClassic").href = modeUrl("classique", group.id);
+    $("groupEdit").href = modeUrl("classique", group.id);
     $("groupLive").href = modeUrl("soiree", group.id);
     $("groupLive").classList.toggle("hidden", !liveEnabled);
+    document.querySelector(".group-modes").classList.toggle("two", liveEnabled);
 
     const entries = SwapData.historyFor(group);
     const list = $("groupHistory");
@@ -200,6 +199,43 @@
     entries.forEach(h => list.appendChild(historyRow(h, { showGroup: false })));
     $("groupHistoryEmpty").classList.toggle("hidden", entries.length > 0);
     resetDelete();
+  }
+
+  // Familles, exclusions, options et tirages évités, d'un coup d'œil
+  function renderGroupSettings(group) {
+    const box = $("groupFamilies");
+    box.innerHTML = "";
+    const lines = (group.lines || []).map(l => SwapData.parseLine(l).map(e => e.name)).filter(l => l.length);
+    if (!lines.length) {
+      const p = document.createElement("p");
+      p.className = "empty-in-sheet";
+      p.textContent = "Aucun participant pour l'instant.";
+      box.appendChild(p);
+    }
+    lines.forEach(names => {
+      const row = document.createElement("div");
+      row.className = "family-line";
+      const label = document.createElement("span");
+      label.className = "family-label";
+      label.textContent = names.length > 1 ? "Famille" : "Seul(e)";
+      const who = document.createElement("span");
+      who.textContent = names.join(", ");
+      row.append(label, who);
+      box.appendChild(row);
+    });
+
+    const ex = (group.exclusions || []).filter(e => e.a && e.b);
+    $("groupExclusions").textContent = ex.length
+      ? ex.map(e => e.both !== false ? `${e.a} et ${e.b} ne se piochent pas` : `${e.a} ne pioche pas ${e.b}`).join(" · ")
+      : "Aucune";
+    const opts = [];
+    if (group.options?.noReciprocal) opts.push("Pas d'échange croisé");
+    if (group.options?.singleChain) opts.push("Une seule grande chaîne");
+    $("groupOptions").textContent = opts.length ? opts.join(" · ") : "Aucune";
+
+    const avoided = SwapData.previousPairs(group, SwapData.members(group)).length;
+    $("groupAvoided").classList.toggle("hidden", avoided === 0);
+    $("groupAvoided").textContent = `✓ ${avoided} tirage${avoided > 1 ? "s" : ""} des années précédentes ${avoided > 1 ? "seront évités" : "sera évité"} au prochain tirage, dans les deux modes.`;
   }
 
   $("groupRename").addEventListener("click", () => {

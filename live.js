@@ -564,6 +564,23 @@ const exclusions = () => config().exclusions || {};
 /* Familles et exclusions du groupe s'appliquent à chacun dès son arrivée (une seule fois :
    le meneur peut ensuite tout modifier). */
 
+// « C'est qui dans le groupe ? » : un participant qui a rejoint sous un autre prénom
+const aliasKey = () => `swapit-live-alias-${code}`;
+const aliases = () => store.get(aliasKey()) || {};
+
+// Prénom sous lequel le groupe connaît ce participant
+function groupNameOf(uid, players = room?.players || {}) {
+  return aliases()[uid] || players[uid]?.name || "";
+}
+
+// Membres du groupe qui ne correspondent (encore) à personne dans la partie
+function unmatchedMembers(exceptUid) {
+  const group = hostGroup();
+  if (!group) return [];
+  const taken = new Set(Object.keys(room.players || {}).filter(uid => uid !== exceptUid).map(uid => normalize(groupNameOf(uid))));
+  return SwapData.members(group).filter(n => !taken.has(normalize(n)));
+}
+
 function applyGroup() {
   const group = hostGroup();
   if (!group) return;
@@ -571,7 +588,7 @@ function applyGroup() {
   const done = new Set(store.get(key) || []);
   const players = room.players || {};
   const uidByName = {};
-  Object.entries(players).forEach(([uid, p]) => { uidByName[normalize(p.name)] = uid; });
+  Object.keys(players).forEach(uid => { uidByName[normalize(groupNameOf(uid, players))] = uid; });
   const updates = {};
 
   let familyNumber = 0;
@@ -608,6 +625,9 @@ function applyGroup() {
 function saveToGroup(players, pairs, options) {
   let group = hostGroup() || (partyName() && SwapData.findGroupByName(partyName())) || SwapData.createGroup(partyName());
   if (partyName()) group.name = partyName();
+  Object.entries(aliases()).forEach(([uid, oldName]) => {
+    if (players[uid]) SwapData.renameMember(group, oldName, players[uid].name);
+  });
   const nameOf = uid => players[uid].name;
 
   // Familles de la soirée (une ligne par famille, une par personne seule)
@@ -654,7 +674,7 @@ function renderHost() {
   }
 
   // On ne reconstruit la liste que si quelque chose a changé (évite de perdre le focus)
-  const key = JSON.stringify([room.players, room.config, room.hostOnly]);
+  const key = JSON.stringify([room.players, room.config, room.hostOnly, aliases()]);
   if (key === lastHostRender) return;
   lastHostRender = key;
 
@@ -699,6 +719,49 @@ function renderHost() {
       prev.textContent = `Les années précédentes : ${prevNames.join(", ")}`;
       info.appendChild(prev);
     }
+    // Inconnu du groupe alors qu'un membre manque : peut-être le même, sous un autre prénom
+    let aliasWrap = null;
+    const group = hostGroup();
+    if (group) {
+      const known = SwapData.members(group).some(n => normalize(n) === normalize(p.name));
+      const free = unmatchedMembers(uid);
+      const alias = aliases()[uid];
+      if (!known && (free.length || alias)) {
+        const wrap = document.createElement("label");
+        wrap.className = "alias-row";
+        const text = document.createElement("span");
+        text.textContent = "Dans le groupe :";
+        const sel = document.createElement("select");
+        sel.setAttribute("aria-label", `${p.name} est-il un membre du groupe sous un autre prénom ?`);
+        const opt = (value, label) => {
+          const o = document.createElement("option");
+          o.value = value;
+          o.textContent = label;
+          sel.appendChild(o);
+        };
+        opt("", "Nouveau");
+        [...new Set([alias, ...free].filter(Boolean))].forEach(n => opt(n, `C'est ${n}`));
+        sel.value = alias || "";
+        sel.addEventListener("change", () => {
+          const map = aliases();
+          if (sel.value) map[uid] = sel.value; else delete map[uid];
+          store.set(aliasKey(), map);
+          // on laisse le groupe réappliquer la famille de ce membre
+          const done = new Set(store.get(`swapit-live-applied-${code}`) || []);
+          if (sel.value) done.delete(`f:${normalize(sel.value)}`);
+          store.set(`swapit-live-applied-${code}`, [...done]);
+          lastHostRender = "";
+          renderHost();
+        });
+        wrap.append(text, sel);
+        aliasWrap = wrap;
+      } else if (!known) {
+        const badge = document.createElement("small");
+        badge.className = "new-badge";
+        badge.textContent = "Nouveau dans le groupe";
+        info.appendChild(badge);
+      }
+    }
     if (isManual(p)) {
       const edit = document.createElement("button");
       edit.type = "button";
@@ -742,6 +805,7 @@ function renderHost() {
     });
 
     row.append(info, select, remove);
+    if (aliasWrap) row.appendChild(aliasWrap);
     if (fam[uid]) row.dataset.family = fam[uid];
     container.appendChild(row);
 
@@ -1011,8 +1075,8 @@ $("launchBtn").addEventListener("click", async () => {
   const group = hostGroup() || (partyName() && SwapData.findGroupByName(partyName()));
   if (group) {
     const uidByName = {};
-    ids.forEach(uid => { uidByName[normalize(players[uid].name)] = uid; });
-    SwapData.previousPairs(group, ids.map(uid => players[uid].name)).forEach(([a, b]) => {
+    ids.forEach(uid => { uidByName[normalize(groupNameOf(uid, players))] = uid; });
+    SwapData.previousPairs(group, ids.map(uid => groupNameOf(uid, players))).forEach(([a, b]) => {
       pairs.push([uidByName[normalize(a)], uidByName[normalize(b)]]);
     });
   }

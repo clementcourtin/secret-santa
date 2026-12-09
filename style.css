@@ -1933,3 +1933,98 @@ li.open button.row-main .chev {
   font-weight: 400;
   text-decoration: underline;
 }
+
+/* Page d'un groupe */
+.group-sheet {
+  margin: 6px 0 28px;
+}
+
+.group-sheet h3 {
+  font-size: 19px;
+  margin-bottom: 10px;
+}
+
+.family-line {
+  display: grid;
+  grid-template-columns: 64px 1fr;
+  gap: 10px;
+  padding: 8px 0;
+  border-top: 1px dashed #d8d2c4;
+  font-size: 15px;
+}
+
+.family-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--kraft-fonce);
+  padding-top: 2px;
+}
+
+.empty-in-sheet {
+  color: #8a8478;
+  font-size: 14px;
+  margin: 0 0 6px;
+}
+
+.group-facts {
+  display: grid;
+  grid-template-columns: 64px 1fr;
+  gap: 8px 10px;
+  margin: 0;
+  padding-top: 10px;
+  border-top: 1px solid #e6e0d3;
+  font-size: 14px;
+}
+
+.group-facts dt {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--kraft-fonce);
+  padding-top: 2px;
+}
+
+.group-facts dd {
+  margin: 0;
+  color: var(--encre);
+}
+
+.group-sheet .previous-info {
+  margin-top: 12px;
+}
+
+.group-sheet .small-link {
+  margin-top: 12px;
+  color: var(--sapin-clair);
+}
+
+.group-modes {
+  margin-bottom: 30px;
+}
+
+.group-modes .mode-card {
+  min-height: 0;
+}
+
+/* « Dans le groupe : C'est Maman » (mode soirée) */
+.alias-row {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: -2px;
+  font-size: 12px;
+  color: var(--kraft-fonce);
+  font-weight: 600;
+}
+
+.sheet .alias-row select {
+  flex: 1;
+  padding: 6px 8px;
+  font-size: 14px;
+  border-radius: 8px;
+}
+
+.player-info .new-badge {
+  color: var(--kraft-fonce);
+  font-weight: 600;
+}

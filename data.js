@@ -288,7 +288,30 @@
     });
   }
 
+  // Un membre change de prénom (« Maman » rejoint en tant que « Sophie ») :
+  // le groupe et son historique suivent, pour que ses anciens tirages restent évités.
+  function renameMember(group, oldName, newName) {
+    const o = norm(oldName);
+    if (!o || !newName || o === norm(newName)) return;
+    const swap = n => (norm(n) === o ? newName : n);
+    group.lines = (group.lines || []).map(line => line
+      .split(/\s*,\s*/)
+      .map(entry => {
+        const m = entry.match(/^(.+?)(\s*\(.*\))?$/);
+        return m && norm(m[1]) === o ? newName + (m[2] || "") : entry;
+      })
+      .join(", "));
+    group.exclusions = (group.exclusions || []).map(e => ({ ...e, a: swap(e.a), b: swap(e.b) }));
+    load().history.forEach(h => {
+      if (h.groupId !== group.id) return;
+      if (h.pairs) h.pairs = h.pairs.map(([g, r]) => [swap(g), swap(r)]);
+      if (h.mine) h.mine = { giver: swap(h.mine.giver), receiver: swap(h.mine.receiver) };
+    });
+    saveGroup(group);
+  }
+
   window.SwapData = {
+    renameMember,
     parseLine, members,
     groups, getGroup, findGroupByName, createGroup, saveGroup, deleteGroup, defaultName,
     history, historyFor, addHistory, removeHistory,

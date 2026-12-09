@@ -107,11 +107,27 @@
       <input type="text" id="groupRenameInput" maxlength="40" aria-label="Nom du groupe">
       <button type="submit" class="btn-secondary">OK</button>
     </form>
-    <p class="view-sub" id="groupMembers"></p>
+    <div class="sheet group-sheet">
+      <h3>Ce que garde ce groupe</h3>
+      <div id="groupFamilies" class="group-families"></div>
+      <dl class="group-facts">
+        <dt>Exclusions</dt><dd id="groupExclusions"></dd>
+        <dt>Options</dt><dd id="groupOptions"></dd>
+      </dl>
+      <p id="groupAvoided" class="previous-info hidden"></p>
+      <a id="groupEdit" class="btn-link small-link">Modifier les participants et réglages</a>
+    </div>
 
-    <div class="group-actions">
-      <a id="groupClassic" class="btn-primary as-button">Tirer sur ce téléphone</a>
-      <a id="groupLive" class="btn-ghost as-button hidden">Lancer une soirée</a>
+    <h2 class="section-title">Faire un tirage</h2>
+    <div class="modes group-modes">
+      <a id="groupClassic" class="mode-card">
+        <strong>Sur ce téléphone</strong>
+        <span>On se passe le téléphone, chacun découvre son tirage.</span>
+      </a>
+      <a id="groupLive" class="mode-card hidden">
+        <strong>Chacun son téléphone</strong>
+        <span>Chacun rejoint avec son téléphone. Familles, exclusions et tirages passés de ce groupe s'appliquent tout seuls.</span>
+      </a>
     </div>
 
     <h2 class="section-title">Tirages</h2>
