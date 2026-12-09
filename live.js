@@ -888,6 +888,8 @@ $("manualForm").addEventListener("submit", async e => {
     });
     toggleManualForm(false);
     openManualPrev.add(id); // on propose tout de suite de choisir ses tirages passés
+    lastHostRender = "";
+    if (room.players?.[id]) renderHost();
   } catch (err) {
     hostMessage("Impossible d'ajouter cette personne. Vérifiez votre connexion.");
   }
