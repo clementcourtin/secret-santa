@@ -10,7 +10,8 @@
  *
  * Structure de la base (rooms/{CODE}) :
  *   host, createdAt, status ("lobby" | "drawn"), hostOnly, drawAt, chain
- *   players/{uid}: { name, prev, pub, joinedAt }  (pub = "manual" : ajouté par le
+ *   players/{uid}: { name, prev, pub, joinedAt }  (prev : identifiants des personnes
+ *                  piochées les années précédentes, séparés par des virgules)  (pub = "manual" : ajouté par le
  *                  meneur, sans téléphone ; son tirage s'affiche chez le meneur)
  *   config: { families: {uid: n}, exclusions: {id: {a, b, both}}, options: {...} }
  *   results/{uid}: { epk, iv, ct }
@@ -357,10 +358,6 @@ function showJoinForm(asHost) {
   if (!wasVisible) {
     const current = me();
     $("playerName").value = current?.name || store.get("swapit-live-name") || "";
-    $("playerPrev").value = current?.prev || "";
-    const suggestion = current ? "" : previousYearsSuggestion();
-    if (suggestion) $("playerPrev").value = suggestion;
-    $("prevPrefilled").classList.toggle("hidden", !suggestion);
     $("hostOnly").checked = !!room.hostOnly;
     syncHostOnly();
   }
@@ -376,7 +373,7 @@ function rememberDraw(receiver) {
   store.set(HISTORY_KEY, history.slice(-20));
 }
 
-// Prénoms piochés sur ce téléphone les 3 années précédentes (pas l'année en cours).
+// Prénoms (normalisés) piochés sur ce téléphone les 3 années précédentes, hors année en cours.
 // Si la partie porte un nom (« Noël famille »), seuls les tirages de ce nom comptent.
 function previousYearsSuggestion() {
   const year = new Date().getFullYear();
@@ -386,17 +383,91 @@ function previousYearsSuggestion() {
     .filter(h => !party || normalize(h.party || "") === party)
     .sort((a, b) => b.year - a.year)
     .map(h => h.receiver);
-  const seen = new Set();
-  return names.filter(n => !seen.has(normalize(n)) && seen.add(normalize(n))).join(", ");
+  return [...new Set(names.map(n => normalize(n)))];
 }
 
-$("playerPrev").addEventListener("input", () => $("prevPrefilled").classList.add("hidden"));
+/* ---------- Personnes piochées les années précédentes ---------- */
+/* On les choisit parmi les participants présents : pas de faute de frappe ni d'homonyme. */
+
+const MAX_PREV = 6;
+
+// Identifiants piochés par ce participant (accepte aussi d'anciens prénoms en clair)
+function resolvePrev(p, players = room?.players || {}) {
+  const byName = {};
+  Object.entries(players).forEach(([uid, q]) => { byName[normalize(q.name)] = uid; });
+  const ids = [];
+  (p?.prev || "").split(",").map(t => t.trim()).filter(Boolean).forEach(token => {
+    const uid = players[token] ? token : byName[normalize(token)];
+    if (uid && !ids.includes(uid)) ids.push(uid);
+  });
+  return ids;
+}
+
+function setPrev(ownerId, ids) {
+  return backend.set(`rooms/${code}/players/${ownerId}/prev`, ids.slice(0, MAX_PREV).join(","));
+}
+
+// Liste de boutons à cocher : les autres participants de la partie
+function renderPrevPicker(container, ownerId) {
+  const owner = room.players?.[ownerId];
+  if (!owner) return;
+  const selected = resolvePrev(owner);
+  const others = sortedPlayers().filter(([uid]) => uid !== ownerId);
+  const signature = JSON.stringify([others.map(([uid, p]) => uid + p.name), selected]);
+  if (container.dataset.signature === signature) return;
+  container.dataset.signature = signature;
+  container.innerHTML = "";
+
+  if (others.length === 0) {
+    const empty = document.createElement("p");
+    empty.className = "prev-empty";
+    empty.textContent = "Personne d'autre pour l'instant : la liste se remplit au fur et à mesure que les autres rejoignent.";
+    container.appendChild(empty);
+    return;
+  }
+
+  others.forEach(([uid, p]) => {
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.className = "prev-chip";
+    const on = selected.includes(uid);
+    chip.setAttribute("aria-pressed", String(on));
+    chip.textContent = p.name;
+    chip.disabled = !on && selected.length >= MAX_PREV;
+    chip.addEventListener("click", () => {
+      const next = on ? selected.filter(id => id !== uid) : [...selected, uid];
+      setPrev(ownerId, next).catch(() => {});
+    });
+    container.appendChild(chip);
+  });
+}
+
+// Coche automatiquement, une seule fois, les personnes piochées l'an dernier sur ce téléphone
+function autoSelectPrev(autoNote) {
+  const mine = me();
+  if (!mine || room.status !== "lobby") return;
+  const key = `swapit-live-prevauto-${code}-${backend.uid}`;
+  const done = new Set(store.get(key) || []);
+  const wanted = previousYearsSuggestion();
+  const current = resolvePrev(mine);
+  const added = [];
+  sortedPlayers().forEach(([uid, p]) => {
+    const n = normalize(p.name);
+    if (uid !== backend.uid && wanted.includes(n) && !done.has(n)) {
+      done.add(n);
+      if (!current.includes(uid)) added.push(uid);
+    }
+  });
+  if (done.size !== (store.get(key) || []).length) store.set(key, [...done]);
+  if (added.length) setPrev(backend.uid, [...current, ...added]).catch(() => {});
+  const shown = current.concat(added).some(uid => wanted.includes(normalize(room.players[uid]?.name || "")));
+  autoNote.classList.toggle("hidden", !shown);
+}
 
 function syncHostOnly() {
   const hostOnly = $("hostOnly").checked && !$("hostOnlyRow").classList.contains("hidden");
   $("playerName").required = !hostOnly;
   $("playerName").closest(".field").classList.toggle("disabled", hostOnly);
-  $("playerPrev").closest(".field").classList.toggle("disabled", hostOnly);
 }
 $("hostOnly").addEventListener("change", syncHostOnly);
 
@@ -412,8 +483,7 @@ $("joinForm").addEventListener("submit", async e => {
       await backend.remove(`rooms/${code}/players/${backend.uid}`);
       await backend.set(`rooms/${code}/hostOnly`, true);
     } else {
-      const name = $("playerName").value.trim().replace(/\s+/g, " ");
-      const prev = $("playerPrev").value.trim();
+      const name = $("playerName").value.replace(/,/g, " ").trim().replace(/\s+/g, " ");
       if (!name) return;
 
       const taken = Object.entries(room.players || {})
@@ -427,7 +497,7 @@ $("joinForm").addEventListener("submit", async e => {
       store.set("swapit-live-name", name);
       await backend.set(`rooms/${code}/players/${backend.uid}`, {
         name,
-        prev,
+        prev: me()?.prev || "",
         pub: JSON.stringify(keys.pub),
         joinedAt: me()?.joinedAt || backend.serverTimestamp()
       });
@@ -482,6 +552,8 @@ function renderWaiting() {
     list.appendChild(li);
   });
   document.querySelectorAll(".playerCount").forEach(el => { el.textContent = `· ${players.length}`; });
+  renderPrevPicker($("myPrevPicker"), backend.uid);
+  autoSelectPrev(document.querySelector(".prev-card .prev-auto"));
 }
 
 /* ---------- Salle d'attente meneur ---------- */
@@ -663,6 +735,11 @@ function renderHost() {
   renderQr();
   renderTemplateBox();
   applyTemplate();
+  $("hostPrevBlock").classList.toggle("hidden", !me());
+  if (me()) {
+    renderPrevPicker($("hostPrevPicker"), backend.uid);
+    autoSelectPrev(document.querySelector("#hostPrevBlock .prev-auto"));
+  }
 
   // On ne reconstruit la liste que si quelque chose a changé (évite de perdre le focus)
   const key = JSON.stringify([room.players, room.config, room.hostOnly]);
@@ -704,10 +781,25 @@ function renderHost() {
       badge.textContent = "Sans téléphone";
       info.appendChild(badge);
     }
-    if (p.prev) {
+    const prevNames = resolvePrev(p).map(id => room.players[id]?.name).filter(Boolean);
+    if (prevNames.length) {
       const prev = document.createElement("small");
-      prev.textContent = `Les années précédentes : ${p.prev}`;
+      prev.textContent = `Les années précédentes : ${prevNames.join(", ")}`;
       info.appendChild(prev);
+    }
+    if (isManual(p)) {
+      const edit = document.createElement("button");
+      edit.type = "button";
+      edit.className = "btn-link small-link";
+      const open = openManualPrev.has(uid);
+      edit.textContent = open ? "Fermer" : "Années précédentes";
+      edit.setAttribute("aria-expanded", String(open));
+      edit.addEventListener("click", () => {
+        if (openManualPrev.has(uid)) openManualPrev.delete(uid); else openManualPrev.add(uid);
+        lastHostRender = "";
+        renderHost();
+      });
+      info.appendChild(edit);
     }
 
     const select = document.createElement("select");
@@ -740,6 +832,19 @@ function renderHost() {
     row.append(info, select, remove);
     if (fam[uid]) row.dataset.family = fam[uid];
     container.appendChild(row);
+
+    if (isManual(p) && openManualPrev.has(uid)) {
+      const box = document.createElement("div");
+      box.className = "manual-prev";
+      const label = document.createElement("p");
+      label.className = "hint";
+      label.textContent = `${p.name} a pioché les années précédentes :`;
+      const picker = document.createElement("div");
+      picker.className = "prev-picker";
+      box.append(label, picker);
+      container.appendChild(box);
+      renderPrevPicker(picker, uid);
+    }
   });
 
   renderHostExclusions(players);
@@ -748,6 +853,7 @@ function renderHost() {
 /* ---------- Personnes sans téléphone (ajoutées par le meneur) ---------- */
 
 const MANUAL = "manual";
+const openManualPrev = new Set(); // personnes sans téléphone dont le choix est ouvert
 const isManual = p => p?.pub === MANUAL;
 
 function toggleManualForm(open) {
@@ -755,7 +861,6 @@ function toggleManualForm(open) {
   $("addManualBtn").classList.toggle("hidden", open);
   if (open) {
     $("manualName").value = "";
-    $("manualPrev").value = "";
     $("manualName").focus();
   }
   hideHostMessage();
@@ -766,7 +871,7 @@ $("manualCancel").addEventListener("click", () => toggleManualForm(false));
 
 $("manualForm").addEventListener("submit", async e => {
   e.preventDefault();
-  const name = $("manualName").value.trim().replace(/\s+/g, " ");
+  const name = $("manualName").value.replace(/,/g, " ").trim().replace(/\s+/g, " ");
   if (!name) { $("manualName").focus(); return; }
   const taken = Object.values(room.players || {}).some(p => normalize(p.name) === normalize(name));
   if (taken) {
@@ -777,11 +882,12 @@ $("manualForm").addEventListener("submit", async e => {
   try {
     await backend.set(`rooms/${code}/players/${id}`, {
       name,
-      prev: $("manualPrev").value.trim(),
+      prev: "",
       pub: MANUAL,
       joinedAt: backend.serverTimestamp()
     });
     toggleManualForm(false);
+    openManualPrev.add(id); // on propose tout de suite de choisir ses tirages passés
   } catch (err) {
     hostMessage("Impossible d'ajouter cette personne. Vérifiez votre connexion.");
   }
@@ -975,12 +1081,10 @@ $("launchBtn").addEventListener("click", async () => {
   groupes.push(...Object.values(byFamily));
 
   // Tirages des années précédentes → exclusions à sens unique
-  const byName = {};
-  ids.forEach(uid => { byName[normalize(players[uid].name)] = uid; });
   const pairs = [];
   ids.forEach(uid => {
-    (players[uid].prev || "").split(",").map(s => normalize(s)).filter(Boolean).forEach(n => {
-      if (byName[n] && byName[n] !== uid) pairs.push([uid, byName[n]]);
+    resolvePrev(players[uid], players).forEach(other => {
+      if (other !== uid) pairs.push([uid, other]);
     });
   });
   Object.values(exclusions()).forEach(({ a, b, both }) => {

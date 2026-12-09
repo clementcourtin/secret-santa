@@ -1466,3 +1466,77 @@ input[type="text"].code-input {
 .manualReveal .hint {
   text-align: left;
 }
+
+/* Choix des personnes piochées les années précédentes */
+.prev-card {
+  margin-bottom: 24px;
+}
+
+.prev-card h3,
+.host-prev h3 {
+  font-size: 19px;
+}
+
+.prev-card .hint,
+.host-prev .hint,
+.manual-prev .hint {
+  text-align: left;
+  margin-bottom: 10px;
+}
+
+.prev-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.prev-chip {
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: #fff;
+  color: var(--encre);
+  border: 1px solid #d8d2c4;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.prev-chip[aria-pressed="true"] {
+  background: var(--sapin-clair);
+  border-color: var(--sapin-clair);
+  color: var(--neige);
+}
+
+.prev-chip[aria-pressed="true"]::before {
+  content: "✓ ";
+}
+
+.prev-chip:disabled {
+  opacity: 0.4;
+}
+
+.prev-empty {
+  font-size: 14px;
+  color: #8a8478;
+  margin: 0;
+}
+
+.prev-auto {
+  font-size: 13px;
+  margin: 10px 0 0;
+}
+
+.host-prev {
+  padding-bottom: 14px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid #e6e0d3;
+}
+
+.small-link {
+  display: block;
+  font-size: 13px;
+  padding: 2px 0 0;
+}
+
+.manual-prev {
+  padding: 0 0 12px;
+}

@@ -64,12 +64,6 @@
         <span>Ton prénom</span>
         <input type="text" id="playerName" maxlength="30" autocomplete="given-name" required>
       </label>
-      <label class="field">
-        <span>Qui as-tu pioché les années précédentes&nbsp;?</span>
-        <input type="text" id="playerPrev" maxlength="200" placeholder="Ex. Tom, Léa (facultatif)">
-        <small>Séparez les prénoms par des virgules. Tu ne retomberas pas sur eux.</small>
-        <small id="prevPrefilled" class="prefilled hidden">Rempli d'après tes tirages des années précédentes sur ce téléphone.</small>
-      </label>
       <label id="hostOnlyRow" class="option hidden">
         <span class="option-text">
           <strong>Je mène sans participer</strong>
@@ -89,9 +83,15 @@
       <h2>Tu es dans la partie</h2>
       <p class="hint">Garde cette page ouverte : ton tirage s'affichera ici dès que le meneur le lancera.</p>
     </div>
+    <div class="sheet prev-card">
+      <h3>Qui as-tu pioché les années précédentes&nbsp;?</h3>
+      <p class="hint">Touche les personnes concernées : tu ne retomberas pas sur elles. Si elles ne participent pas cette année, il n'y a rien à faire.</p>
+      <div id="myPrevPicker" class="prev-picker"></div>
+      <p class="prefilled prev-auto hidden">Coché d'après ton tirage de l'an dernier sur ce téléphone.</p>
+    </div>
     <h3 class="list-title">Déjà là <span class="playerCount"></span></h3>
     <ul id="waitingList" class="name-list"></ul>
-    <button type="button" id="editMeBtn" class="btn-ghost">Modifier mes infos</button>
+    <button type="button" id="editMeBtn" class="btn-ghost">Modifier mon prénom</button>
   </section>
 
   <!-- Salle d'attente côté meneur -->
@@ -118,6 +118,12 @@
         <input type="text" id="partyName" maxlength="40" placeholder="Ex. Noël famille">
         <small>Permet de retrouver ces réglages et les tirages passés de cette partie.</small>
       </label>
+      <div id="hostPrevBlock" class="host-prev hidden">
+        <h3>Vous avez pioché les années précédentes</h3>
+        <p class="hint">Touchez les personnes concernées, s'il y en a.</p>
+        <div id="hostPrevPicker" class="prev-picker"></div>
+        <p class="prefilled prev-auto hidden">Coché d'après votre tirage de l'an dernier sur ce téléphone.</p>
+      </div>
       <h3>Participants <span class="playerCount"></span></h3>
       <p class="hint">Rangez chacun dans sa famille : les membres d'une même famille ne se piochent pas.</p>
       <div id="hostPlayers"></div>
@@ -126,10 +132,6 @@
         <label class="field">
           <span>Prénom</span>
           <input type="text" id="manualName" maxlength="30" autocomplete="off">
-        </label>
-        <label class="field">
-          <span>A pioché les années précédentes</span>
-          <input type="text" id="manualPrev" maxlength="200" placeholder="Facultatif, ex. Tom, Léa" autocomplete="off">
         </label>
         <div class="manual-actions">
           <button type="submit" class="btn-secondary">Ajouter</button>
