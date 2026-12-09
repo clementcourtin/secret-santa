@@ -53,12 +53,12 @@
         <strong>Sur ce téléphone</strong>
         <span>On se passe le téléphone, chacun découvre son tirage.</span>
       </a>
-      <a href="#choisir/soiree" class="mode-card hidden" id="modeLive">
+      <a href="live.html?nouveau" class="mode-card hidden" id="modeLive">
         <span class="mode-icon" aria-hidden="true">
           <svg viewBox="0 0 48 48"><rect x="5" y="10" width="15" height="28" rx="3.5"/><rect x="28" y="10" width="15" height="28" rx="3.5"/><path d="M22 24h4"/></svg>
         </span>
         <strong>Chacun son téléphone</strong>
-        <span>Tout le monde découvre son tirage en même temps.</span>
+        <span>Une soirée : chacun rejoint avec un code et découvre son tirage en même temps.</span>
       </a>
     </div>
 
@@ -73,9 +73,10 @@
 
     <div class="home-section">
       <h2 class="section-title">Mes groupes</h2>
+      <p class="section-hint">Pour les tirages sur ce téléphone : chaque groupe garde ses participants, ses réglages et évite tout seul les tirages des années précédentes.</p>
       <ul id="groupList" class="row-list"></ul>
       <p id="groupsEmpty" class="empty-note hidden">
-        Les groupes que vous menez (famille, amis…) apparaîtront ici, avec leurs participants, leurs réglages et leurs tirages passés.
+        Aucun groupe pour l'instant : il se crée à votre premier tirage sur ce téléphone.
       </p>
     </div>
 
@@ -118,17 +119,7 @@
       <a id="groupEdit" class="btn-link small-link">Modifier les participants et réglages</a>
     </div>
 
-    <h2 class="section-title">Faire un tirage</h2>
-    <div class="modes group-modes">
-      <a id="groupClassic" class="mode-card">
-        <strong>Sur ce téléphone</strong>
-        <span>On se passe le téléphone, chacun découvre son tirage.</span>
-      </a>
-      <a id="groupLive" class="mode-card hidden">
-        <strong>Chacun son téléphone</strong>
-        <span>Chacun rejoint avec son téléphone. Familles, exclusions et tirages passés de ce groupe s'appliquent tout seuls.</span>
-      </a>
-    </div>
+    <a id="groupClassic" class="btn-primary as-button group-draw">Faire un tirage sur ce téléphone</a>
 
     <h2 class="section-title">Tirages</h2>
     <ul id="groupHistory" class="row-list"></ul>

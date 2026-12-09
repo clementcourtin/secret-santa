@@ -28,7 +28,7 @@
     const hash = decodeURIComponent(location.hash.replace(/^#/, ""));
     if (hash.startsWith("choisir/")) {
       const mode = hash.split("/")[1] === "soiree" ? "soiree" : "classique";
-      if (mode === "soiree" && !liveEnabled) { location.hash = ""; return; }
+      if (mode === "soiree") { location.href = "live.html?nouveau"; return; } // pas de groupe en soirée
       if (SwapData.groups().length === 0) { location.href = modeUrl(mode); return; }
       renderChoose(mode);
       show("viewChoose");
@@ -189,9 +189,6 @@
     renderGroupSettings(group);
     $("groupClassic").href = modeUrl("classique", group.id);
     $("groupEdit").href = modeUrl("classique", group.id);
-    $("groupLive").href = modeUrl("soiree", group.id);
-    $("groupLive").classList.toggle("hidden", !liveEnabled);
-    document.querySelector(".group-modes").classList.toggle("two", liveEnabled);
 
     const entries = SwapData.historyFor(group);
     const list = $("groupHistory");
@@ -235,7 +232,7 @@
 
     const avoided = SwapData.previousPairs(group, SwapData.members(group)).length;
     $("groupAvoided").classList.toggle("hidden", avoided === 0);
-    $("groupAvoided").textContent = `✓ ${avoided} tirage${avoided > 1 ? "s" : ""} des années précédentes ${avoided > 1 ? "seront évités" : "sera évité"} au prochain tirage, dans les deux modes.`;
+    $("groupAvoided").textContent = `✓ ${avoided} tirage${avoided > 1 ? "s" : ""} des années précédentes ${avoided > 1 ? "seront évités" : "sera évité"} au prochain tirage.`;
   }
 
   $("groupRename").addEventListener("click", () => {

@@ -98,7 +98,7 @@ function addGroup(value = "") {
 
   const input = document.createElement("input");
   input.type = "text";
-  input.placeholder = "Papa, Maman";
+  input.placeholder = "Papa (Tom), Maman (Léa)";
   input.value = value;
   input.setAttribute("aria-label", "Membres de la famille, séparés par des virgules");
   input.addEventListener("input", () => {
@@ -154,7 +154,7 @@ function renderPreviousInfo() {
   const pairs = persisted ? SwapData.previousPairs(group, currentNames()) : [];
   const info = $("previousInfo");
   info.classList.toggle("hidden", pairs.length === 0);
-  info.textContent = `✓ ${pairs.length} tirage${pairs.length > 1 ? "s" : ""} des années précédentes ${pairs.length > 1 ? "seront évités" : "sera évité"} automatiquement.`;
+  info.textContent = `✓ ${pairs.length} tirage${pairs.length > 1 ? "s" : ""} des années précédentes de ce groupe ${pairs.length > 1 ? "seront évités" : "sera évité"} automatiquement, en plus des parenthèses.`;
 }
 
 /* ---------- Gestion des exclusions ---------- */

@@ -6,7 +6,7 @@
  * Confidentialité : chaque téléphone crée une paire de clés. Le meneur chiffre le
  * résultat de chacun avec la clé publique de son destinataire ; seul le bon téléphone
  * peut le lire. La base ne contient jamais le tirage en clair. Seul le téléphone
- * du meneur en garde une copie locale (historique de son groupe, voir data.js).
+ * du meneur en garde une copie locale, dans son historique (voir data.js).
  *
  * Structure de la base (rooms/{CODE}) :
  *   host, createdAt, status ("lobby" | "drawn"), hostOnly, drawAt, chain
@@ -120,13 +120,11 @@ async function init() {
   }
   window.addEventListener("hashchange", route);
   const params = new URLSearchParams(location.search);
-  if (!/^#[A-Za-z]{4}$/.test(location.hash) && (params.has("g") || params.has("nouveau"))) {
-    const groupId = params.get("g");
-    params.delete("g");
+  if (!/^#[A-Za-z]{4}$/.test(location.hash) && params.has("nouveau")) {
     params.delete("nouveau");
     const rest = params.toString();
     history.replaceState(null, "", `${location.pathname}${rest ? "?" + rest.replace(/=(&|$)/g, "$1") : ""}`);
-    createRoom(groupId);
+    createRoom();
     return;
   }
   route();
@@ -164,11 +162,10 @@ $("joinCodeForm").addEventListener("submit", e => {
   else $("joinCodeInput").focus();
 });
 
-$("newRoomBtn").addEventListener("click", () => createRoom(hostGroup()?.id || null));
-$("newRoomBtn2").addEventListener("click", () => createRoom(hostGroup()?.id || null));
+$("newRoomBtn").addEventListener("click", () => createRoom());
+$("newRoomBtn2").addEventListener("click", () => createRoom());
 
-async function createRoom(groupId = null) {
-  const group = groupId ? SwapData.getGroup(groupId) : null;
+async function createRoom() {
   show("screenConnecting");
   try {
     let newCode;
@@ -177,10 +174,8 @@ async function createRoom(groupId = null) {
         n => CODE_LETTERS[n % CODE_LETTERS.length]).join("");
       if ((await backend.get(`rooms/${newCode}/host`)) === null) break;
     }
-    const roomData = { host: backend.uid, createdAt: backend.serverTimestamp(), status: "lobby" };
-    if (group) roomData.config = { name: group.name, options: group.options || {} };
-    await backend.set(`rooms/${newCode}`, roomData);
-    rememberHostedRoom(newCode, group?.id || null);
+    await backend.set(`rooms/${newCode}`, { host: backend.uid, createdAt: backend.serverTimestamp(), status: "lobby" });
+    rememberHostedRoom(newCode);
     cleanOldRooms();
     location.hash = newCode;
   } catch (e) {
@@ -192,25 +187,10 @@ async function createRoom(groupId = null) {
 const HOSTED_KEY = "swapit-live-hosted";
 const MAX_AGE_MS = 30 * 24 * 3600 * 1000;
 
-function rememberHostedRoom(roomCode, groupId) {
+function rememberHostedRoom(roomCode) {
   const list = (store.get(HOSTED_KEY) || []).filter(r => r.code !== roomCode);
-  list.push({ code: roomCode, at: Date.now(), groupId });
+  list.push({ code: roomCode, at: Date.now() });
   store.set(HOSTED_KEY, list);
-}
-
-// Groupe (sur ce téléphone) lié à la partie en cours
-function hostGroup() {
-  const entry = (store.get(HOSTED_KEY) || []).find(r => r.code === code);
-  return entry?.groupId ? SwapData.getGroup(entry.groupId) : null;
-}
-
-function linkHostedRoom(groupId) {
-  const list = store.get(HOSTED_KEY) || [];
-  const entry = list.find(r => r.code === code);
-  if (entry) {
-    entry.groupId = groupId;
-    store.set(HOSTED_KEY, list);
-  }
 }
 
 // Supprime de la base les parties de plus de 30 jours créées sur ce téléphone
@@ -392,28 +372,6 @@ function renderPrevPicker(container, ownerId) {
   });
 }
 
-// Coche automatiquement, une seule fois, les personnes piochées l'an dernier sur ce téléphone
-function autoSelectPrev(autoNote) {
-  const mine = me();
-  if (!mine || room.status !== "lobby") return;
-  const key = `swapit-live-prevauto-${code}-${backend.uid}`;
-  const done = new Set(store.get(key) || []);
-  const wanted = SwapData.myPreviousReceivers(partyName());
-  const current = resolvePrev(mine);
-  const added = [];
-  sortedPlayers().forEach(([uid, p]) => {
-    const n = normalize(p.name);
-    if (uid !== backend.uid && wanted.includes(n) && !done.has(n)) {
-      done.add(n);
-      if (!current.includes(uid)) added.push(uid);
-    }
-  });
-  if (done.size !== (store.get(key) || []).length) store.set(key, [...done]);
-  if (added.length) setPrev(backend.uid, [...current, ...added]).catch(() => {});
-  const shown = current.concat(added).some(uid => wanted.includes(normalize(room.players[uid]?.name || "")));
-  autoNote.classList.toggle("hidden", !shown);
-}
-
 function syncHostOnly() {
   const hostOnly = $("hostOnly").checked && !$("hostOnlyRow").classList.contains("hidden");
   $("playerName").required = !hostOnly;
@@ -503,7 +461,6 @@ function renderWaiting() {
   });
   document.querySelectorAll(".playerCount").forEach(el => { el.textContent = `· ${players.length}`; });
   renderPrevPicker($("myPrevPicker"), backend.uid);
-  autoSelectPrev(document.querySelector(".prev-card .prev-auto"));
 }
 
 /* ---------- Salle d'attente meneur ---------- */
@@ -564,117 +521,14 @@ const exclusions = () => config().exclusions || {};
 /* Familles et exclusions du groupe s'appliquent à chacun dès son arrivée (une seule fois :
    le meneur peut ensuite tout modifier). */
 
-// « C'est qui dans le groupe ? » : un participant qui a rejoint sous un autre prénom
-const aliasKey = () => `swapit-live-alias-${code}`;
-const aliases = () => store.get(aliasKey()) || {};
-
-// Prénom sous lequel le groupe connaît ce participant
-function groupNameOf(uid, players = room?.players || {}) {
-  return aliases()[uid] || players[uid]?.name || "";
-}
-
-// Membres du groupe qui ne correspondent (encore) à personne dans la partie
-function unmatchedMembers(exceptUid) {
-  const group = hostGroup();
-  if (!group) return [];
-  const taken = new Set(Object.keys(room.players || {}).filter(uid => uid !== exceptUid).map(uid => normalize(groupNameOf(uid))));
-  return SwapData.members(group).filter(n => !taken.has(normalize(n)));
-}
-
-function applyGroup() {
-  const group = hostGroup();
-  if (!group) return;
-  const key = `swapit-live-applied-${code}`;
-  const done = new Set(store.get(key) || []);
-  const players = room.players || {};
-  const uidByName = {};
-  Object.keys(players).forEach(uid => { uidByName[normalize(groupNameOf(uid, players))] = uid; });
-  const updates = {};
-
-  let familyNumber = 0;
-  (group.lines || []).forEach(line => {
-    const names = SwapData.parseLine(line).map(e => normalize(e.name));
-    if (names.length < 2) return; // une personne seule n'a pas de famille
-    familyNumber++;
-    names.forEach(n => {
-      const uid = uidByName[n];
-      if (uid && !done.has(`f:${n}`)) {
-        done.add(`f:${n}`);
-        if (!families()[uid]) updates[`config/families/${uid}`] = familyNumber;
-      }
-    });
-  });
-
-  (group.exclusions || []).forEach(({ a, b, both }) => {
-    const na = normalize(a || "");
-    const nb = normalize(b || "");
-    const k = `x:${na}|${nb}`;
-    if (uidByName[na] && uidByName[nb] && !done.has(k)) {
-      done.add(k);
-      updates[`config/exclusions/g${Math.random().toString(36).slice(2, 10)}`] = { a: uidByName[na], b: uidByName[nb], both: both !== false };
-    }
-  });
-
-  if (Object.keys(updates).length) {
-    store.set(key, [...done]);
-    backend.update(`rooms/${code}`, updates).catch(() => {});
-  }
-}
-
-// Après le lancement : le groupe garde les réglages de la soirée et le tirage rejoint l'historique
-function saveToGroup(players, pairs, options) {
-  let group = hostGroup() || (partyName() && SwapData.findGroupByName(partyName())) || SwapData.createGroup(partyName());
-  if (partyName()) group.name = partyName();
-  Object.entries(aliases()).forEach(([uid, oldName]) => {
-    if (players[uid]) SwapData.renameMember(group, oldName, players[uid].name);
-  });
-  const nameOf = uid => players[uid].name;
-
-  // Familles de la soirée (une ligne par famille, une par personne seule)
-  const fam = families();
-  const byFamily = {};
-  const lines = [];
-  Object.keys(players).forEach(uid => {
-    if (fam[uid]) (byFamily[fam[uid]] ||= []).push(nameOf(uid));
-    else lines.push([nameOf(uid)]);
-  });
-  const newLines = Object.values(byFamily).concat(lines);
-
-  // Les absents de cette année restent dans le groupe, avec leur famille si elle était là
-  const present = new Set(Object.values(players).map(p => normalize(p.name)));
-  (group.lines || []).forEach(line => {
-    const names = SwapData.parseLine(line).map(e => e.name);
-    const absent = names.filter(n => !present.has(normalize(n)));
-    if (!absent.length) return;
-    const here = names.find(n => present.has(normalize(n)));
-    const target = here && newLines.find(l => l.some(n => normalize(n) === normalize(here)));
-    if (target) target.push(...absent);
-    else newLines.push(absent);
-  });
-  group.lines = newLines.map(l => l.join(", "));
-
-  group.exclusions = Object.values(exclusions())
-    .filter(({ a, b }) => players[a] && players[b] && a !== b)
-    .map(({ a, b, both }) => ({ a: nameOf(a), b: nameOf(b), both: !!both }));
-  group.options = options;
-  SwapData.saveGroup(group);
-  linkHostedRoom(group.id);
-
-  SwapData.addHistory({ groupId: group.id, groupName: group.name, mode: "soiree", code, chain: options.singleChain, pairs });
-}
-
 function renderHost() {
   renderQr();
-  applyGroup();
   renderFoldSummaries();
   $("hostPrevBlock").classList.toggle("hidden", !me());
-  if (me()) {
-    renderPrevPicker($("hostPrevPicker"), backend.uid);
-    autoSelectPrev(document.querySelector("#hostPrevBlock .prev-auto"));
-  }
+  if (me()) renderPrevPicker($("hostPrevPicker"), backend.uid);
 
   // On ne reconstruit la liste que si quelque chose a changé (évite de perdre le focus)
-  const key = JSON.stringify([room.players, room.config, room.hostOnly, aliases()]);
+  const key = JSON.stringify([room.players, room.config, room.hostOnly]);
   if (key === lastHostRender) return;
   lastHostRender = key;
 
@@ -719,49 +573,6 @@ function renderHost() {
       prev.textContent = `Les années précédentes : ${prevNames.join(", ")}`;
       info.appendChild(prev);
     }
-    // Inconnu du groupe alors qu'un membre manque : peut-être le même, sous un autre prénom
-    let aliasWrap = null;
-    const group = hostGroup();
-    if (group) {
-      const known = SwapData.members(group).some(n => normalize(n) === normalize(p.name));
-      const free = unmatchedMembers(uid);
-      const alias = aliases()[uid];
-      if (!known && (free.length || alias)) {
-        const wrap = document.createElement("label");
-        wrap.className = "alias-row";
-        const text = document.createElement("span");
-        text.textContent = "Dans le groupe :";
-        const sel = document.createElement("select");
-        sel.setAttribute("aria-label", `${p.name} est-il un membre du groupe sous un autre prénom ?`);
-        const opt = (value, label) => {
-          const o = document.createElement("option");
-          o.value = value;
-          o.textContent = label;
-          sel.appendChild(o);
-        };
-        opt("", "Nouveau");
-        [...new Set([alias, ...free].filter(Boolean))].forEach(n => opt(n, `C'est ${n}`));
-        sel.value = alias || "";
-        sel.addEventListener("change", () => {
-          const map = aliases();
-          if (sel.value) map[uid] = sel.value; else delete map[uid];
-          store.set(aliasKey(), map);
-          // on laisse le groupe réappliquer la famille de ce membre
-          const done = new Set(store.get(`swapit-live-applied-${code}`) || []);
-          if (sel.value) done.delete(`f:${normalize(sel.value)}`);
-          store.set(`swapit-live-applied-${code}`, [...done]);
-          lastHostRender = "";
-          renderHost();
-        });
-        wrap.append(text, sel);
-        aliasWrap = wrap;
-      } else if (!known) {
-        const badge = document.createElement("small");
-        badge.className = "new-badge";
-        badge.textContent = "Nouveau dans le groupe";
-        info.appendChild(badge);
-      }
-    }
     if (isManual(p)) {
       const edit = document.createElement("button");
       edit.type = "button";
@@ -805,7 +616,6 @@ function renderHost() {
     });
 
     row.append(info, select, remove);
-    if (aliasWrap) row.appendChild(aliasWrap);
     if (fam[uid]) row.dataset.family = fam[uid];
     container.appendChild(row);
 
@@ -1071,16 +881,6 @@ $("launchBtn").addEventListener("click", async () => {
     if (both) pairs.push([b, a]);
   });
 
-  // Tirages des années précédentes enregistrés sur ce téléphone pour ce groupe
-  const group = hostGroup() || (partyName() && SwapData.findGroupByName(partyName()));
-  if (group) {
-    const uidByName = {};
-    ids.forEach(uid => { uidByName[normalize(groupNameOf(uid, players))] = uid; });
-    SwapData.previousPairs(group, ids.map(uid => groupNameOf(uid, players))).forEach(([a, b]) => {
-      pairs.push([uidByName[normalize(a)], uidByName[normalize(b)]]);
-    });
-  }
-
   const options = {
     noReciprocal: !!config().options?.noReciprocal,
     singleChain: !!config().options?.singleChain
@@ -1105,8 +905,14 @@ $("launchBtn").addEventListener("click", async () => {
       else results[uid] = await encryptFor(players[uid].pub, players[draw[uid]].name);
     }
     store.set(manualKey(), manual);
-    // Copie gardée uniquement sur le téléphone du meneur (groupe + historique)
-    saveToGroup(players, ids.map(uid => [players[uid].name, players[draw[uid]].name]), options);
+    // Copie gardée uniquement sur le téléphone du meneur, dans son historique
+    SwapData.addHistory({
+      groupName: partyName() || `Soirée ${code}`,
+      mode: "soiree",
+      code,
+      chain: options.singleChain,
+      pairs: ids.map(uid => [players[uid].name, players[draw[uid]].name])
+    });
     draw = null;
     await backend.update(`rooms/${code}`, {
       results,
@@ -1136,8 +942,7 @@ async function startResult() {
       store.set(cacheKey, { name });
       // Ajouté à l'historique de ce téléphone (le meneur y a déjà le tirage complet)
       SwapData.addHistory({
-        groupId: (isHost() && hostGroup()?.id) || SwapData.findGroupByName(partyName())?.id || null,
-        groupName: partyName() || `Partie ${code}`,
+        groupName: partyName() || `Soirée ${code}`,
         mode: "soiree",
         code,
         chain: !!room.chain,

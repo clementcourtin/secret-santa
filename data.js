@@ -1,13 +1,13 @@
 /*
  * SwapIt – données communes aux deux modes (tout reste sur ce téléphone).
  *
- *  Groupe   : « Noël famille », « Amis de prépa »… avec ses familles (une ligne par
- *             foyer), ses exclusions et ses options.
+ *  Groupe     : pour le mode « Sur ce téléphone » : « Noël famille », « Amis »… avec
+ *               ses familles (une ligne par foyer), ses exclusions, ses options et ses
+ *               tirages ; ceux des années précédentes sont évités automatiquement.
  *  Historique : chaque tirage, quel que soit le mode :
- *             - complet (pairs) quand on l'a fait sur ce téléphone ou mené en soirée ;
- *             - personnel (mine) quand on a participé à une soirée menée par quelqu'un d'autre.
- *
- * Les tirages des années précédentes d'un groupe sont évités automatiquement.
+ *               - complet (pairs) quand on l'a fait sur ce téléphone ou mené en soirée ;
+ *               - personnel (mine) quand on a participé à une soirée menée par quelqu'un d'autre.
+ *               Les soirées ne sont liées à aucun groupe.
  * Dépend de normalize() (tirage.js).
  */
 (function () {
@@ -35,8 +35,14 @@
     if (data) return data;
     data = read(KEY);
     if (!data || !data.groups || !Array.isArray(data.history)) {
-      data = { version: 1, groups: {}, history: [] };
+      data = { version: 2, groups: {}, history: [] };
       migrate();
+      save();
+    }
+    if (data.version < 2) {
+      // Les soirées ne sont plus rattachées à un groupe : elles restent seulement dans l'historique
+      data.history.forEach(h => { if (h.mode === "soiree") h.groupId = null; });
+      data.version = 2;
       save();
     }
     return data;
@@ -129,9 +135,9 @@
     return load().history.slice();
   }
 
+  // Tirages « Sur ce téléphone » de ce groupe (les soirées n'ont pas de groupe)
   function historyFor(group) {
-    const n = norm(group.name);
-    return history().filter(h => h.groupId === group.id || (!h.groupId && n && norm(h.groupName) === n));
+    return history().filter(h => h.groupId === group.id && h.mode === "classique");
   }
 
   // entry : { groupId?, groupName, mode: "classique" | "soiree", pairs? | mine?, code?, chain? }
@@ -173,7 +179,7 @@
     historyFor(group)
       .filter(h => yearOf(h.at) < year && yearOf(h.at) >= year - PREVIOUS_YEARS)
       .forEach(h => {
-        const list = h.pairs || (h.mine ? [[h.mine.giver, h.mine.receiver]] : []);
+        const list = h.pairs || [];
         list.forEach(([g, r]) => {
           const a = present[norm(g)];
           const b = present[norm(r)];
@@ -185,18 +191,6 @@
         });
       });
     return pairs;
-  }
-
-  // Personnes que ce téléphone a piochées les années précédentes pour une partie de ce nom
-  function myPreviousReceivers(groupName) {
-    const year = new Date().getFullYear();
-    const n = norm(groupName);
-    return [...new Set(history()
-      .filter(h => yearOf(h.at) < year && yearOf(h.at) >= year - PREVIOUS_YEARS)
-      .filter(h => !n || norm(h.groupName) === n)
-      .map(h => h.mine?.receiver)
-      .filter(Boolean)
-      .map(norm))];
   }
 
   /* ---------- Reprise des données des versions précédentes ---------- */
@@ -259,62 +253,12 @@
       });
     });
 
-    // 4) Mode soirée : réglages enregistrés → groupes (ou fusion avec un groupe du même nom)
-    Object.values(read("swapit-live-templates") || {}).forEach(t => {
-      if (!t.name) return;
-      const fams = {};
-      Object.entries(t.families || {}).forEach(([n, f]) => (fams[f] ||= []).push(pretty(n)));
-      const lines = Object.values(fams).map(f => f.join(", "));
-      const existing = Object.values(data.groups).find(g => norm(g.name) === norm(t.name));
-      const g = existing || {
-        id: uid("g"), name: t.name, lines: [], exclusions: [], options: {},
-        createdAt: Date.now(), updatedAt: t.savedAt || Date.now()
-      };
-      if (!existing) {
-        g.lines = lines;
-        g.exclusions = (t.exclusions || []).map(e => ({ a: pretty(e.a), b: pretty(e.b), both: !!e.both }));
-        g.options = t.options || {};
-        data.groups[g.id] = g;
-      }
-      // rattache l'historique de ce nom au groupe
-      data.history.forEach(h => { if (!h.groupId && norm(h.groupName) === norm(g.name)) h.groupId = g.id; });
-      // les personnes « seules » n'étaient pas enregistrées : on les retrouve dans l'historique
-      if (!existing) {
-        const known = new Set(members(g).map(norm));
-        data.history.filter(h => h.groupId === g.id && h.pairs).forEach(h => h.pairs.forEach(([a]) => {
-          if (!known.has(norm(a))) { known.add(norm(a)); g.lines.push(a); }
-        }));
-      }
-    });
-  }
-
-  // Un membre change de prénom (« Maman » rejoint en tant que « Sophie ») :
-  // le groupe et son historique suivent, pour que ses anciens tirages restent évités.
-  function renameMember(group, oldName, newName) {
-    const o = norm(oldName);
-    if (!o || !newName || o === norm(newName)) return;
-    const swap = n => (norm(n) === o ? newName : n);
-    group.lines = (group.lines || []).map(line => line
-      .split(/\s*,\s*/)
-      .map(entry => {
-        const m = entry.match(/^(.+?)(\s*\(.*\))?$/);
-        return m && norm(m[1]) === o ? newName + (m[2] || "") : entry;
-      })
-      .join(", "));
-    group.exclusions = (group.exclusions || []).map(e => ({ ...e, a: swap(e.a), b: swap(e.b) }));
-    load().history.forEach(h => {
-      if (h.groupId !== group.id) return;
-      if (h.pairs) h.pairs = h.pairs.map(([g, r]) => [swap(g), swap(r)]);
-      if (h.mine) h.mine = { giver: swap(h.mine.giver), receiver: swap(h.mine.receiver) };
-    });
-    saveGroup(group);
   }
 
   window.SwapData = {
-    renameMember,
     parseLine, members,
     groups, getGroup, findGroupByName, createGroup, saveGroup, deleteGroup, defaultName,
     history, historyFor, addHistory, removeHistory,
-    previousPairs, myPreviousReceivers
+    previousPairs
   };
 })();

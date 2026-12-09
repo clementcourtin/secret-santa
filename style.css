@@ -2028,3 +2028,23 @@ li.open button.row-main .chev {
   color: var(--kraft-fonce);
   font-weight: 600;
 }
+
+.section-hint {
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--brume);
+  margin: -4px 0 12px;
+}
+
+.group-draw {
+  margin: 0 0 30px;
+  text-decoration: none;
+  text-align: center;
+}
+
+.sheet .hint-tip {
+  background: #f3ecdc;
+  border-radius: 10px;
+  padding: 9px 12px;
+  margin-top: -4px;
+}
