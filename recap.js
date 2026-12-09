@@ -1,5 +1,6 @@
 /*
  * Tableau du tirage complet pour le meneur, partagé par les deux modes.
+ * Chaque prénom tiré est masqué : on l'affiche ligne par ligne.
  * pairs : [[qui offre, à qui], ...]
  */
 (function () {
@@ -27,13 +28,42 @@
         const th = document.createElement("th");
         th.scope = "row";
         th.textContent = giver;
+        // Le prénom tiré reste masqué : on ne l'affiche que pour la personne qui a oublié
         const td = document.createElement("td");
-        td.textContent = receiver;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "reveal-cell";
+        btn.textContent = "Afficher";
+        btn.setAttribute("aria-label", `Afficher à qui ${giver} offre`);
+        btn.addEventListener("click", () => {
+          const hidden = !btn.classList.contains("shown");
+          btn.classList.toggle("shown", hidden);
+          btn.textContent = hidden ? receiver : "Afficher";
+          btn.setAttribute("aria-label", hidden ? `${giver} offre à ${receiver}, toucher pour masquer` : `Afficher à qui ${giver} offre`);
+        });
+        td.appendChild(btn);
         tr.append(th, td);
         body.appendChild(tr);
       });
     table.appendChild(body);
     container.appendChild(table);
+
+    // Tout afficher d'un coup, après confirmation
+    const all = document.createElement("button");
+    all.type = "button";
+    all.className = "reveal-all";
+    all.textContent = "Tout afficher";
+    all.addEventListener("click", () => {
+      if (!all.dataset.armed) {
+        all.dataset.armed = "1";
+        all.textContent = "Toucher encore pour tout afficher";
+        setTimeout(() => { delete all.dataset.armed; all.textContent = "Tout afficher"; }, 3000);
+        return;
+      }
+      table.querySelectorAll(".reveal-cell:not(.shown)").forEach(b => b.click());
+      all.remove();
+    });
+    container.appendChild(all);
   };
 
   // Bouton qui affiche ou masque le tableau juste sous lui

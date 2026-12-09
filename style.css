@@ -1901,3 +1901,35 @@ li.open button.row-main .chev {
 .fold-body > .hint {
   margin-top: 0;
 }
+
+/* Tirage complet : prénoms masqués, affichés ligne par ligne */
+.reveal-cell {
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: #efe9dc;
+  color: var(--sapin-clair);
+  font-family: var(--sans);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.reveal-cell.shown {
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--airelle);
+  font-family: var(--serif);
+  font-size: 17px;
+  font-weight: 400;
+}
+
+.reveal-all {
+  display: block;
+  margin: 6px 0 2px;
+  padding: 6px 0;
+  background: transparent;
+  color: #8a8478;
+  font-size: 13px;
+  font-weight: 400;
+  text-decoration: underline;
+}
