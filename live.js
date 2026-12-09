@@ -125,7 +125,7 @@ async function init() {
     params.delete("g");
     params.delete("nouveau");
     const rest = params.toString();
-    history.replaceState(null, "", `${location.pathname}${rest ? "?" + rest : ""}`);
+    history.replaceState(null, "", `${location.pathname}${rest ? "?" + rest.replace(/=(&|$)/g, "$1") : ""}`);
     createRoom(groupId);
     return;
   }
