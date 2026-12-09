@@ -183,7 +183,7 @@ h2 {
 }
 
 .group::before {
-  content: "Groupe " counter(groupe);
+  content: "Famille " counter(groupe);
   grid-column: 1 / -1;
   font-size: 13px;
   font-weight: 600;
@@ -1539,4 +1539,365 @@ input[type="text"].code-input {
 
 .manual-prev {
   padding: 0 0 12px;
+}
+
+/* ============================================================
+   Accueil (index.html)
+   ============================================================ */
+
+.masthead-home {
+  margin-bottom: 26px;
+}
+
+.modes {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.modes.two {
+  grid-template-columns: 1fr 1fr;
+}
+
+.mode-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 18px 16px 18px;
+  min-height: 178px;
+  border-radius: 18px;
+  background: var(--neige);
+  color: var(--encre);
+  text-decoration: none;
+  box-shadow: 0 14px 30px -18px rgba(0, 0, 0, 0.6);
+  transition: transform 0.15s;
+}
+
+.mode-card:active {
+  transform: scale(0.98);
+}
+
+.mode-card + .mode-card {
+  background: var(--kraft);
+}
+
+.mode-icon svg {
+  width: 40px;
+  height: 40px;
+  fill: none;
+  stroke: var(--airelle);
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.mode-card strong {
+  font-family: var(--serif);
+  font-weight: 400;
+  font-size: 21px;
+  line-height: 1.15;
+  margin-top: 4px;
+}
+
+.mode-card span:last-child {
+  font-size: 13.5px;
+  line-height: 1.4;
+  color: #4d5a53;
+}
+
+.join-row {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 10px 12px;
+  padding: 12px 14px;
+  margin-bottom: 30px;
+  border-radius: 16px;
+  background: var(--sapin-clair);
+}
+
+.join-row label {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.25;
+  max-width: 7.5em;
+}
+
+.join-inputs {
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+}
+
+.join-inputs input[type="text"].code-input {
+  flex: 1;
+  min-width: 0;
+  font-size: 20px;
+  padding: 8px 4px 8px 10px;
+  letter-spacing: 0.22em;
+}
+
+.join-inputs .btn-secondary {
+  width: auto;
+  margin: 0;
+  padding: 0 12px;
+  font-size: 14px;
+}
+
+.home-section {
+  margin-bottom: 28px;
+}
+
+.section-title {
+  font-family: var(--serif);
+  font-weight: 400;
+  font-size: 22px;
+  text-align: left;
+  margin: 0 0 10px;
+}
+
+.row-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.row-list li {
+  margin-bottom: 8px;
+  border-radius: 14px;
+  background: var(--sapin-clair);
+  overflow: hidden;
+}
+
+.row-main {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-areas: "title chev" "meta chev";
+  align-items: center;
+  gap: 2px 10px;
+  width: 100%;
+  padding: 12px 14px;
+  background: transparent;
+  color: var(--neige);
+  font-size: 15px;
+  font-weight: 400;
+  text-align: left;
+  text-decoration: none;
+}
+
+.row-main:active {
+  transform: none;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.row-title {
+  grid-area: title;
+  font-weight: 600;
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+
+.row-meta {
+  grid-area: meta;
+  font-size: 13px;
+  color: var(--brume);
+}
+
+.chev {
+  grid-area: chev;
+  font-size: 24px;
+  line-height: 1;
+  color: var(--brume);
+  transition: transform 0.2s;
+}
+
+button.row-main .chev {
+  transform: rotate(90deg);
+}
+
+li.open button.row-main .chev {
+  transform: rotate(-90deg);
+}
+
+.row-detail {
+  padding: 0 12px 10px;
+}
+
+.row-detail .draw-table-box {
+  margin-bottom: 4px;
+}
+
+.row-detail .btn-text {
+  margin: 0;
+  padding: 8px 2px 2px;
+  font-size: 13px;
+}
+
+.mine-line {
+  margin: 0 2px 4px;
+  font-size: 15px;
+  color: var(--brume);
+}
+
+.mine-line strong {
+  font-family: var(--serif);
+  font-weight: 400;
+  font-size: 22px;
+  color: var(--kraft);
+}
+
+.empty-note {
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--brume);
+  margin: 0;
+}
+
+#historyMore {
+  margin: 4px 0 0;
+  padding: 6px 0;
+}
+
+/* Vues secondaires (choix du groupe, groupe) */
+.view-title {
+  font-size: 34px;
+  line-height: 1.1;
+  text-align: left;
+  margin: 0 0 6px;
+  overflow-wrap: anywhere;
+}
+
+.view-sub {
+  color: var(--brume);
+  font-size: 15px;
+  line-height: 1.45;
+  margin: 0 0 18px;
+}
+
+#viewChoose .btn-primary {
+  margin-top: 6px;
+}
+
+.group-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.btn-link.light {
+  color: var(--brume);
+}
+
+.rename-inline {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.rename-inline .btn-secondary {
+  width: auto;
+  margin: 0;
+  padding: 0 16px;
+}
+
+.group-actions {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 28px;
+}
+
+.group-actions .as-button {
+  margin: 0;
+  text-decoration: none;
+  text-align: center;
+}
+
+.danger-text {
+  color: #e3a1a9;
+  margin-top: 12px;
+}
+
+@media (max-width: 350px) {
+  .modes.two { grid-template-columns: 1fr; }
+  .mode-card { min-height: 0; }
+}
+
+/* Page « Sur ce téléphone » */
+.page-head {
+  margin-bottom: 18px;
+}
+
+.page-kicker {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--or);
+  margin-bottom: 4px;
+}
+
+.previous-info {
+  font-size: 14px;
+  color: var(--sapin-clair);
+  font-weight: 600;
+  margin: 14px 0 0;
+}
+
+.as-link-center {
+  text-align: center;
+  margin-top: 6px;
+}
+
+/* Sections repliables */
+.fold {
+  border-top: 1px solid #e6e0d3;
+  margin-top: 16px;
+}
+
+.fold summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 0 2px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.fold summary::-webkit-details-marker {
+  display: none;
+}
+
+.fold summary::after {
+  content: "›";
+  margin-left: auto;
+  font-size: 22px;
+  line-height: 1;
+  color: #8a8478;
+  transform: rotate(90deg);
+  transition: transform 0.2s;
+}
+
+.fold[open] summary::after {
+  transform: rotate(-90deg);
+}
+
+.fold-title {
+  font-family: var(--serif);
+  font-size: 20px;
+  color: var(--encre);
+}
+
+.fold-summary {
+  font-size: 13px;
+  color: #8a8478;
+}
+
+.fold-body {
+  padding-top: 8px;
+}
+
+.fold-body > .hint {
+  margin-top: 0;
 }

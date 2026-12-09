@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <!-- Zoom désactivé volontairement (expérience type app iOS) -->
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+  <title>Sur ce téléphone – SwapIt</title>
+  <meta name="description" content="SwapIt : organisez facilement un Secret Santa, avec des groupes et sans retomber sur la même personne que l'an dernier.">
+  <meta name="theme-color" content="#17352b">
+  <link rel="preload" href="fonts/young-serif-400.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css">
+
+  <!-- Icônes -->
+  <link rel="icon" type="image/png" href="apple-touch-icon.png">
+  <link rel="apple-touch-icon" href="icon-180.png">
+
+  <!-- PWA -->
+  <link rel="manifest" href="manifest.json">
+
+  <!-- iOS PWA -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="SwapIt">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link
+    rel="apple-touch-startup-image"
+    href="splash-1170x2532.png"
+    media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3)"
+  >
+</head>
+
+<body>
+
+<div class="container">
+  <a href="index.html" class="back-link">‹ Accueil</a>
+
+  <div class="page-head">
+    <span class="page-kicker">Sur ce téléphone</span>
+    <div class="group-head">
+      <h1 class="view-title" id="groupTitle"></h1>
+      <button type="button" id="renameGroup" class="btn-link light">Renommer</button>
+    </div>
+    <form id="renameForm" class="rename-inline hidden">
+      <input type="text" id="groupNameInput" maxlength="40" placeholder="Ex. Noël famille" aria-label="Nom du groupe">
+      <button type="submit" class="btn-secondary">OK</button>
+    </form>
+  </div>
+
+  <button type="button" id="editGroups" class="btn-ghost hidden">Modifier les participants</button>
+
+  <section id="editor">
+    <div class="sheet">
+      <h3>Participants</h3>
+      <p class="hint">
+        Une famille (ou un couple) par ligne, prénoms séparés par des virgules&nbsp;: les membres d'une même famille ne se piochent pas.
+      </p>
+
+      <div id="groups"></div>
+
+      <button type="button" id="addGroup" class="btn-add">+ Ajouter une famille</button>
+
+      <p id="previousInfo" class="previous-info hidden"></p>
+
+      <details class="fold" id="foldExclusions">
+        <summary>
+          <span class="fold-title">Exclusions</span>
+          <span class="fold-summary" id="exclusionsSummary"></span>
+        </summary>
+        <div class="fold-body">
+          <p class="hint">Pour deux personnes de familles différentes qui ne doivent pas se piocher. Touchez la flèche pour n'interdire qu'un sens.</p>
+          <div id="exclusions"></div>
+          <datalist id="participantNames"></datalist>
+          <button type="button" id="addExclusion" class="btn-add">+ Ajouter une exclusion</button>
+        </div>
+      </details>
+
+      <details class="fold" id="foldOptions">
+        <summary>
+          <span class="fold-title">Options</span>
+          <span class="fold-summary" id="optionsSummary"></span>
+        </summary>
+        <div class="fold-body">
+          <label class="option">
+            <span class="option-text">
+              <strong>Pas d'échange croisé</strong>
+              Si Tom offre à Léa, Léa n'offre pas à Tom.
+            </span>
+            <input type="checkbox" id="optNoReciprocal" role="switch">
+          </label>
+          <label class="option">
+            <span class="option-text">
+              <strong>Une seule grande chaîne</strong>
+              Le jour J, les cadeaux s'offrent l'un après l'autre et la chaîne passe par tout le monde.
+            </span>
+            <input type="checkbox" id="optChain" role="switch">
+          </label>
+        </div>
+      </details>
+    </div>
+
+    <button type="button" id="draw" class="btn-primary">Faire le tirage</button>
+  </section>
+
+  <div id="message" class="message hidden" role="alert"></div>
+
+  <section id="participants" class="hidden">
+    <h2>À qui j'offre&nbsp;?</h2>
+    <p class="hint">Touche ton étiquette, puis touche-la encore pour découvrir ton tirage.</p>
+    <p id="chainHint" class="chainHint hidden">
+      Le jour J, une personne commence par offrir son cadeau. Celle qui vient de le recevoir offre le sien, et ainsi de suite jusqu'à boucler la chaîne.
+    </p>
+    <div id="participantList"></div>
+    <p id="progress" class="progress"></p>
+    <button type="button" id="recapBtn" class="btn-ghost recap-classic">Voir tous les tirages</button>
+    <div id="recapTable" class="draw-table-box hidden"></div>
+    <a href="index.html" class="btn-text as-link-center">Retour à l'accueil</a>
+  </section>
+</div>
+
+<footer>
+  © Clément Courtin ·
+  <a href="about.html">À propos</a> ·
+  <a href="privacy.html">Confidentialité</a> ·
+  <a
+    href="https://www.buymeacoffee.com/ccourtin"
+    target="_blank"
+    rel="noopener"
+    class="coffee-link"
+  >☕ Offrir un café</a>
+</footer>
+
+<script src="tirage.js"></script>
+<script src="recap.js"></script>
+<script src="data.js"></script>
+<script src="tirage-page.js"></script>
+<script>
+  // Service worker (chemin relatif : fonctionne aussi dans un sous-dossier, ex. GitHub Pages)
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('./sw.js')
+      .catch(err => console.log('Erreur SW :', err));
+  }
+
+</script>
+</body>
+</html>

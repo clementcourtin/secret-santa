@@ -6,7 +6,7 @@
  * Confidentialité : chaque téléphone crée une paire de clés. Le meneur chiffre le
  * résultat de chacun avec la clé publique de son destinataire ; seul le bon téléphone
  * peut le lire. La base ne contient jamais le tirage en clair. Seul le téléphone
- * du meneur en garde une copie locale, pour pouvoir consulter le tirage complet.
+ * du meneur en garde une copie locale (historique de son groupe, voir data.js).
  *
  * Structure de la base (rooms/{CODE}) :
  *   host, createdAt, status ("lobby" | "drawn"), hostOnly, drawAt, chain
@@ -118,8 +118,18 @@ async function init() {
       e.message.startsWith("Le mode") ? e.message : "Connexion impossible. Vérifiez votre connexion internet puis rechargez la page.";
     return;
   }
-  route();
   window.addEventListener("hashchange", route);
+  const params = new URLSearchParams(location.search);
+  if (!/^#[A-Za-z]{4}$/.test(location.hash) && (params.has("g") || params.has("nouveau"))) {
+    const groupId = params.get("g");
+    params.delete("g");
+    params.delete("nouveau");
+    const rest = params.toString();
+    history.replaceState(null, "", `${location.pathname}${rest ? "?" + rest : ""}`);
+    createRoom(groupId);
+    return;
+  }
+  route();
 }
 
 function route() {
@@ -128,8 +138,6 @@ function route() {
     if (hash !== code) enterRoom(hash);
   } else {
     leaveRoom();
-    renderLedParties();
-    renderMyDraws();
     show("screenHome");
   }
 }
@@ -145,48 +153,6 @@ function leaveRoom() {
 
 /* ---------- Accueil ---------- */
 
-// « Mes tirages » : ce que ce téléphone a pioché, pour les étourdis
-function renderMyDraws() {
-  const history = (store.get(HISTORY_KEY) || []).slice().reverse();
-  $("myDraws").classList.toggle("hidden", history.length === 0);
-  const list = $("myDrawsList");
-  list.innerHTML = "";
-  history.slice(0, 10).forEach((h, i) => {
-    const li = document.createElement("li");
-    li.className = "my-draw";
-
-    const label = document.createElement("div");
-    label.className = "my-draw-label";
-    const title = document.createElement("strong");
-    title.textContent = h.party || `Partie ${h.code}`;
-    const meta = document.createElement("small");
-    const date = h.at ? new Date(h.at).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" }) : String(h.year);
-    meta.textContent = h.giver ? `${date} · tu étais ${h.giver}` : date;
-    label.append(title, meta);
-
-    const name = document.createElement("span");
-    name.className = "my-draw-name";
-    name.id = `myDraw${i}`;
-    name.hidden = true;
-    name.textContent = h.receiver;
-
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "btn-secondary my-draw-btn";
-    btn.textContent = "Revoir";
-    btn.setAttribute("aria-controls", name.id);
-    btn.setAttribute("aria-expanded", "false");
-    btn.addEventListener("click", () => {
-      name.hidden = !name.hidden;
-      btn.textContent = name.hidden ? "Revoir" : "Masquer";
-      btn.setAttribute("aria-expanded", String(!name.hidden));
-    });
-
-    li.append(label, btn, name);
-    list.appendChild(li);
-  });
-}
-
 $("joinCodeInput").addEventListener("input", e => {
   e.target.value = e.target.value.toUpperCase().replace(/[^A-Z]/g, "");
 });
@@ -198,13 +164,12 @@ $("joinCodeForm").addEventListener("submit", e => {
   else $("joinCodeInput").focus();
 });
 
-$("createRoomBtn").addEventListener("click", createRoom);
-$("newRoomBtn").addEventListener("click", createRoom);
-$("newRoomBtn2").addEventListener("click", createRoom);
+$("newRoomBtn").addEventListener("click", () => createRoom(hostGroup()?.id || null));
+$("newRoomBtn2").addEventListener("click", () => createRoom(hostGroup()?.id || null));
 
-async function createRoom() {
-  const btn = $("createRoomBtn");
-  btn.disabled = true;
+async function createRoom(groupId = null) {
+  const group = groupId ? SwapData.getGroup(groupId) : null;
+  show("screenConnecting");
   try {
     let newCode;
     for (let i = 0; i < 10; i++) {
@@ -212,18 +177,14 @@ async function createRoom() {
         n => CODE_LETTERS[n % CODE_LETTERS.length]).join("");
       if ((await backend.get(`rooms/${newCode}/host`)) === null) break;
     }
-    await backend.set(`rooms/${newCode}`, {
-      host: backend.uid,
-      createdAt: backend.serverTimestamp(),
-      status: "lobby"
-    });
-    rememberHostedRoom(newCode);
+    const roomData = { host: backend.uid, createdAt: backend.serverTimestamp(), status: "lobby" };
+    if (group) roomData.config = { name: group.name, options: group.options || {} };
+    await backend.set(`rooms/${newCode}`, roomData);
+    rememberHostedRoom(newCode, group?.id || null);
     cleanOldRooms();
     location.hash = newCode;
   } catch (e) {
     alertInline("Impossible de créer la partie. Vérifiez votre connexion.");
-  } finally {
-    btn.disabled = false;
   }
 }
 
@@ -231,10 +192,25 @@ async function createRoom() {
 const HOSTED_KEY = "swapit-live-hosted";
 const MAX_AGE_MS = 30 * 24 * 3600 * 1000;
 
-function rememberHostedRoom(roomCode) {
+function rememberHostedRoom(roomCode, groupId) {
   const list = (store.get(HOSTED_KEY) || []).filter(r => r.code !== roomCode);
-  list.push({ code: roomCode, at: Date.now() });
+  list.push({ code: roomCode, at: Date.now(), groupId });
   store.set(HOSTED_KEY, list);
+}
+
+// Groupe (sur ce téléphone) lié à la partie en cours
+function hostGroup() {
+  const entry = (store.get(HOSTED_KEY) || []).find(r => r.code === code);
+  return entry?.groupId ? SwapData.getGroup(entry.groupId) : null;
+}
+
+function linkHostedRoom(groupId) {
+  const list = store.get(HOSTED_KEY) || [];
+  const entry = list.find(r => r.code === code);
+  if (entry) {
+    entry.groupId = groupId;
+    store.set(HOSTED_KEY, list);
+  }
 }
 
 // Supprime de la base les parties de plus de 30 jours créées sur ce téléphone
@@ -260,9 +236,6 @@ async function deleteRoom(btn) {
     return;
   }
   const old = code;
-  try {
-    storage.removeItem(`swapit-live-template-${old}`);
-  } catch (e) { /* ignoré */ }
   store.set(HOSTED_KEY, (store.get(HOSTED_KEY) || []).filter(r => r.code !== old));
   leaveRoom();
   await backend.remove(`rooms/${old}`).catch(() => {});
@@ -363,29 +336,6 @@ function showJoinForm(asHost) {
   }
 }
 
-/* ---------- Historique des tirages de ce téléphone ---------- */
-
-const HISTORY_KEY = "swapit-live-history";
-
-function rememberDraw(receiver) {
-  const history = (store.get(HISTORY_KEY) || []).filter(h => h.code !== code);
-  history.push({ code, year: new Date().getFullYear(), party: partyName(), giver: me()?.name || "", receiver, at: Date.now() });
-  store.set(HISTORY_KEY, history.slice(-20));
-}
-
-// Prénoms (normalisés) piochés sur ce téléphone les 3 années précédentes, hors année en cours.
-// Si la partie porte un nom (« Noël famille »), seuls les tirages de ce nom comptent.
-function previousYearsSuggestion() {
-  const year = new Date().getFullYear();
-  const party = normalize(partyName());
-  const names = (store.get(HISTORY_KEY) || [])
-    .filter(h => h.year < year && h.year >= year - 3)
-    .filter(h => !party || normalize(h.party || "") === party)
-    .sort((a, b) => b.year - a.year)
-    .map(h => h.receiver);
-  return [...new Set(names.map(n => normalize(n)))];
-}
-
 /* ---------- Personnes piochées les années précédentes ---------- */
 /* On les choisit parmi les participants présents : pas de faute de frappe ni d'homonyme. */
 
@@ -448,7 +398,7 @@ function autoSelectPrev(autoNote) {
   if (!mine || room.status !== "lobby") return;
   const key = `swapit-live-prevauto-${code}-${backend.uid}`;
   const done = new Set(store.get(key) || []);
-  const wanted = previousYearsSuggestion();
+  const wanted = SwapData.myPreviousReceivers(partyName());
   const current = resolvePrev(mine);
   const added = [];
   sortedPlayers().forEach(([uid, p]) => {
@@ -610,131 +560,93 @@ function renderPartyName() {
 const families = () => config().families || {};
 const exclusions = () => config().exclusions || {};
 
-/* ---------- Réglages de la partie précédente (meneur) ---------- */
+/* ---------- Groupe du meneur ---------- */
+/* Familles et exclusions du groupe s'appliquent à chacun dès son arrivée (une seule fois :
+   le meneur peut ensuite tout modifier). */
 
-const TEMPLATES_KEY = "swapit-live-templates";
-
-// Réglages de toutes les parties menées sur ce téléphone, rangés par nom de partie
-function loadTemplates() {
-  let templates = store.get(TEMPLATES_KEY);
-  if (!templates) {
-    templates = {};
-    const old = store.get("swapit-live-template"); // ancienne version : une seule partie
-    if (old) templates[old.code] = { ...old, name: "" };
-    store.set(TEMPLATES_KEY, templates);
-  }
-  return templates;
-}
-
-// Enregistré au lancement : familles et exclusions par prénom, plus les options
-function saveTemplate(players) {
-  const fam = families();
-  const nameOf = uid => normalize(players[uid].name);
-  const name = partyName();
-  const template = {
-    code, name, savedAt: Date.now(), count: Object.keys(players).length,
-    families: {}, exclusions: [], options: config().options || {}
-  };
-  Object.keys(players).forEach(uid => { if (fam[uid]) template.families[nameOf(uid)] = fam[uid]; });
-  Object.values(exclusions()).forEach(({ a, b, both }) => {
-    if (players[a] && players[b]) template.exclusions.push({ a: nameOf(a), b: nameOf(b), both: !!both });
-  });
-  const templates = loadTemplates();
-  // Une même partie nommée remplace sa version précédente ; sans nom, chaque partie est gardée
-  const key = name ? `n:${normalize(name)}` : `c:${code}`;
-  templates[key] = template;
-  // On garde les 15 plus récentes
-  const keys = Object.keys(templates).sort((a, b) => templates[b].savedAt - templates[a].savedAt);
-  keys.slice(15).forEach(k => delete templates[k]);
-  store.set(TEMPLATES_KEY, templates);
-}
-
-const templateStateKey = () => `swapit-live-template-${code}`;
-const templateLabel = t => {
-  const date = new Date(t.savedAt).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" });
-  return `${t.name || "Partie sans nom"} · ${date} · ${t.count || "?"} pers.`;
-};
-
-function renderTemplateBox() {
-  const templates = Object.entries(loadTemplates())
-    .filter(([, t]) => t.code !== code)
-    .sort(([, a], [, b]) => b.savedAt - a.savedAt);
-  const state = store.get(templateStateKey());
-  const offer = templates.length > 0 && !state;
-  $("templateBox").classList.toggle("hidden", !offer);
-  if (!offer) return;
-  const select = $("templateSelect");
-  const signature = templates.map(([k]) => k).join();
-  if (select.dataset.signature === signature) return;
-  select.dataset.signature = signature;
-  select.innerHTML = "";
-  templates.forEach(([key, t]) => {
-    const o = document.createElement("option");
-    o.value = key;
-    o.textContent = templateLabel(t);
-    select.appendChild(o);
-  });
-}
-
-$("templateApply").addEventListener("click", () => {
-  const key = $("templateSelect").value;
-  const template = loadTemplates()[key];
-  if (!template) return;
-  store.set(templateStateKey(), { applied: true, key, done: [] });
-  const updates = {};
-  if (template.options) updates["config/options"] = template.options;
-  if (template.name && !partyName()) updates["config/name"] = template.name;
-  if (Object.keys(updates).length) backend.update(`rooms/${code}`, updates).catch(() => {});
-  $("templateBox").classList.add("hidden");
-  lastHostRender = "";
-  render();
-});
-
-$("templateDismiss").addEventListener("click", () => {
-  store.set(templateStateKey(), { applied: false });
-  $("templateBox").classList.add("hidden");
-});
-
-// Applique familles et exclusions aux participants reconnus par leur prénom.
-// Chaque réglage n'est appliqué qu'une fois : le meneur peut ensuite le modifier.
-function applyTemplate() {
-  const state = store.get(templateStateKey());
-  const template = state?.key ? loadTemplates()[state.key] : null;
-  if (!state?.applied || !template) return;
-  const done = new Set(state.done || []);
+function applyGroup() {
+  const group = hostGroup();
+  if (!group) return;
+  const key = `swapit-live-applied-${code}`;
+  const done = new Set(store.get(key) || []);
   const players = room.players || {};
   const uidByName = {};
   Object.entries(players).forEach(([uid, p]) => { uidByName[normalize(p.name)] = uid; });
   const updates = {};
 
-  Object.entries(template.families || {}).forEach(([name, n]) => {
-    const uid = uidByName[name];
-    const key = `f:${name}`;
-    if (uid && !done.has(key)) {
-      done.add(key);
-      if (!families()[uid]) updates[`config/families/${uid}`] = n;
-    }
+  let familyNumber = 0;
+  (group.lines || []).forEach(line => {
+    const names = SwapData.parseLine(line).map(e => normalize(e.name));
+    if (names.length < 2) return; // une personne seule n'a pas de famille
+    familyNumber++;
+    names.forEach(n => {
+      const uid = uidByName[n];
+      if (uid && !done.has(`f:${n}`)) {
+        done.add(`f:${n}`);
+        if (!families()[uid]) updates[`config/families/${uid}`] = familyNumber;
+      }
+    });
   });
 
-  (template.exclusions || []).forEach(({ a, b, both }) => {
-    const key = `x:${a}|${b}`;
-    if (uidByName[a] && uidByName[b] && !done.has(key)) {
-      done.add(key);
-      const id = `t${Math.random().toString(36).slice(2, 10)}`;
-      updates[`config/exclusions/${id}`] = { a: uidByName[a], b: uidByName[b], both };
+  (group.exclusions || []).forEach(({ a, b, both }) => {
+    const na = normalize(a || "");
+    const nb = normalize(b || "");
+    const k = `x:${na}|${nb}`;
+    if (uidByName[na] && uidByName[nb] && !done.has(k)) {
+      done.add(k);
+      updates[`config/exclusions/g${Math.random().toString(36).slice(2, 10)}`] = { a: uidByName[na], b: uidByName[nb], both: both !== false };
     }
   });
 
   if (Object.keys(updates).length) {
-    store.set(templateStateKey(), { ...state, done: [...done] });
+    store.set(key, [...done]);
     backend.update(`rooms/${code}`, updates).catch(() => {});
   }
 }
 
+// Après le lancement : le groupe garde les réglages de la soirée et le tirage rejoint l'historique
+function saveToGroup(players, pairs, options) {
+  let group = hostGroup() || (partyName() && SwapData.findGroupByName(partyName())) || SwapData.createGroup(partyName());
+  if (partyName()) group.name = partyName();
+  const nameOf = uid => players[uid].name;
+
+  // Familles de la soirée (une ligne par famille, une par personne seule)
+  const fam = families();
+  const byFamily = {};
+  const lines = [];
+  Object.keys(players).forEach(uid => {
+    if (fam[uid]) (byFamily[fam[uid]] ||= []).push(nameOf(uid));
+    else lines.push([nameOf(uid)]);
+  });
+  const newLines = Object.values(byFamily).concat(lines);
+
+  // Les absents de cette année restent dans le groupe, avec leur famille si elle était là
+  const present = new Set(Object.values(players).map(p => normalize(p.name)));
+  (group.lines || []).forEach(line => {
+    const names = SwapData.parseLine(line).map(e => e.name);
+    const absent = names.filter(n => !present.has(normalize(n)));
+    if (!absent.length) return;
+    const here = names.find(n => present.has(normalize(n)));
+    const target = here && newLines.find(l => l.some(n => normalize(n) === normalize(here)));
+    if (target) target.push(...absent);
+    else newLines.push(absent);
+  });
+  group.lines = newLines.map(l => l.join(", "));
+
+  group.exclusions = Object.values(exclusions())
+    .filter(({ a, b }) => players[a] && players[b] && a !== b)
+    .map(({ a, b, both }) => ({ a: nameOf(a), b: nameOf(b), both: !!both }));
+  group.options = options;
+  SwapData.saveGroup(group);
+  linkHostedRoom(group.id);
+
+  SwapData.addHistory({ groupId: group.id, groupName: group.name, mode: "soiree", code, chain: options.singleChain, pairs });
+}
+
 function renderHost() {
   renderQr();
-  renderTemplateBox();
-  applyTemplate();
+  applyGroup();
+  renderFoldSummaries();
   $("hostPrevBlock").classList.toggle("hidden", !me());
   if (me()) {
     renderPrevPicker($("hostPrevPicker"), backend.uid);
@@ -1095,6 +1007,16 @@ $("launchBtn").addEventListener("click", async () => {
     if (both) pairs.push([b, a]);
   });
 
+  // Tirages des années précédentes enregistrés sur ce téléphone pour ce groupe
+  const group = hostGroup() || (partyName() && SwapData.findGroupByName(partyName()));
+  if (group) {
+    const uidByName = {};
+    ids.forEach(uid => { uidByName[normalize(players[uid].name)] = uid; });
+    SwapData.previousPairs(group, ids.map(uid => players[uid].name)).forEach(([a, b]) => {
+      pairs.push([uidByName[normalize(a)], uidByName[normalize(b)]]);
+    });
+  }
+
   const options = {
     noReciprocal: !!config().options?.noReciprocal,
     singleChain: !!config().options?.singleChain
@@ -1119,9 +1041,8 @@ $("launchBtn").addEventListener("click", async () => {
       else results[uid] = await encryptFor(players[uid].pub, players[draw[uid]].name);
     }
     store.set(manualKey(), manual);
-    // Copie gardée uniquement sur le téléphone du meneur, pour qu'il puisse voir le tirage complet
-    rememberLedParty(ids.map(uid => [players[uid].name, players[draw[uid]].name]), options.singleChain);
-    saveTemplate(players);
+    // Copie gardée uniquement sur le téléphone du meneur (groupe + historique)
+    saveToGroup(players, ids.map(uid => [players[uid].name, players[draw[uid]].name]), options);
     draw = null;
     await backend.update(`rooms/${code}`, {
       results,
@@ -1149,7 +1070,15 @@ async function startResult() {
     try {
       name = await decryptMine(room.results[backend.uid]);
       store.set(cacheKey, { name });
-      rememberDraw(name);
+      // Ajouté à l'historique de ce téléphone (le meneur y a déjà le tirage complet)
+      SwapData.addHistory({
+        groupId: (isHost() && hostGroup()?.id) || SwapData.findGroupByName(partyName())?.id || null,
+        groupName: partyName() || `Partie ${code}`,
+        mode: "soiree",
+        code,
+        chain: !!room.chain,
+        mine: { giver: me()?.name || "", receiver: name }
+      });
     } catch (e) {
       showMissed("Tirage illisible", "Ce tirage ne peut être lu que sur le téléphone qui a rejoint la partie.");
       return;
@@ -1243,85 +1172,18 @@ function burst(target) {
 
 /* ---------- Tirage complet (meneur) ---------- */
 
-const LED_KEY = "swapit-live-led";
-
-// Parties menées depuis ce téléphone, avec leur tirage complet (les 20 dernières)
-function loadLedParties() {
-  let list = store.get(LED_KEY);
-  if (!list) {
-    list = [];
-    // Reprise des copies de la version précédente
-    try {
-      Object.keys(storage).filter(k => k.startsWith("swapit-live-recap-")).forEach(k => {
-        const r = JSON.parse(storage.getItem(k));
-        if (r?.pairs) list.push({ code: k.slice("swapit-live-recap-".length), name: "", at: r.at, chain: !!r.chain, pairs: r.pairs });
-        storage.removeItem(k);
-      });
-    } catch (e) { /* ignoré */ }
-    store.set(LED_KEY, list);
-  }
-  return list;
-}
-
-function rememberLedParty(pairs, chain) {
-  const list = loadLedParties().filter(p => p.code !== code);
-  list.push({ code, name: partyName(), at: Date.now(), chain: !!chain, pairs });
-  store.set(LED_KEY, list.slice(-20));
-}
-
-const ledParty = c => loadLedParties().find(p => p.code === c) || null;
-
 document.querySelectorAll(".recapBtn").forEach(btn => {
-  bindDrawToggle(btn, btn.nextElementSibling, () => ledParty(code));
+  bindDrawToggle(btn, btn.nextElementSibling, () => SwapData.history().find(h => h.code === code && h.pairs) || null);
 });
 
-function renderLedParties() {
-  const list = loadLedParties().slice().reverse();
-  $("ledParties").classList.toggle("hidden", list.length === 0);
-  const ul = $("ledList");
-  ul.innerHTML = "";
-  list.forEach(party => {
-    const li = document.createElement("li");
-    li.className = "my-draw";
-
-    const label = document.createElement("div");
-    label.className = "my-draw-label";
-    const title = document.createElement("strong");
-    title.textContent = party.name || `Partie ${party.code}`;
-    const meta = document.createElement("small");
-    const date = new Date(party.at).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
-    meta.textContent = `${date} · ${party.pairs.length} participants`;
-    label.append(title, meta);
-
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "btn-secondary my-draw-btn";
-
-    const box = document.createElement("div");
-    box.className = "draw-table-box hidden";
-
-    const remove = document.createElement("button");
-    remove.type = "button";
-    remove.className = "btn-text led-remove";
-    remove.textContent = "Retirer de la liste";
-    remove.addEventListener("click", () => {
-      if (!remove.dataset.armed) {
-        remove.dataset.armed = "1";
-        remove.textContent = "Toucher encore pour retirer";
-        setTimeout(() => { delete remove.dataset.armed; remove.textContent = "Retirer de la liste"; }, 3000);
-        return;
-      }
-      store.set(LED_KEY, loadLedParties().filter(p => p.code !== party.code));
-      renderLedParties();
-    });
-
-    li.append(label, btn, box);
-    bindDrawToggle(btn, box, () => party, ["Voir", "Masquer"]);
-    btn.addEventListener("click", () => remove.classList.toggle("hidden", box.classList.contains("hidden")));
-    remove.classList.add("hidden");
-    li.appendChild(remove);
-    ul.appendChild(li);
-  });
+// Résumé affiché sur les sections repliées
+function renderFoldSummaries() {
+  const n = Object.values(exclusions()).filter(e => e.a && e.b).length;
+  $("liveExclusionsSummary").textContent = n ? `${n} exclusion${n > 1 ? "s" : ""}` : "Aucune";
+  const opts = [];
+  if (config().options?.noReciprocal) opts.push("Pas d'échange croisé");
+  if (config().options?.singleChain) opts.push("Grande chaîne");
+  $("liveOptionsSummary").textContent = opts.length ? opts.join(" · ") : "Aucune";
 }
 
 /* ---------- Qui a découvert son tirage (meneur) ---------- */

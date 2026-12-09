@@ -19,7 +19,7 @@
 <body class="live">
 <div class="container">
   <header class="masthead masthead-small">
-    <a href="index.html" class="back-link">‹ SwapIt</a>
+    <a href="index.html" class="back-link">‹ Accueil</a>
     <h1>Mode soirée</h1>
     <p class="tagline">Chacun découvre son tirage sur son téléphone, tous en même temps.</p>
   </header>
@@ -41,19 +41,9 @@
       </form>
     </div>
     <p class="or">ou</p>
-    <button type="button" id="createRoomBtn" class="btn-ghost">Créer une partie et la mener</button>
+    <a href="index.html#choisir/soiree" class="btn-ghost as-button">Créer une partie et la mener</a>
 
-    <div id="ledParties" class="my-draws hidden">
-      <h3 class="list-title">Parties que j'ai menées</h3>
-      <p class="hint">Le tirage complet de chaque partie lancée depuis ce téléphone.</p>
-      <ul id="ledList" class="my-draws-list"></ul>
-    </div>
 
-    <div id="myDraws" class="my-draws hidden">
-      <h3 class="list-title">Mes tirages</h3>
-      <p class="hint">Un trou de mémoire ? Ce que ce téléphone a pioché lors des dernières parties.</p>
-      <ul id="myDrawsList" class="my-draws-list"></ul>
-    </div>
   </section>
 
   <!-- Formulaire du participant -->
@@ -105,12 +95,6 @@
       </div>
     </div>
 
-    <div id="templateBox" class="lastYear hidden">
-      <span>Reprendre les réglages d'une partie déjà menée sur ce téléphone&nbsp;? Familles et exclusions s'appliqueront à chacun dès son arrivée.</span>
-      <select id="templateSelect" class="template-select" aria-label="Partie à reprendre"></select>
-      <button type="button" id="templateApply" class="btn-secondary">Reprendre ces réglages</button>
-      <button type="button" id="templateDismiss" class="btn-text">Non merci</button>
-    </div>
 
     <div class="sheet">
       <label class="field party-field">
@@ -125,7 +109,7 @@
         <p class="prefilled prev-auto hidden">Coché d'après votre tirage de l'an dernier sur ce téléphone.</p>
       </div>
       <h3>Participants <span class="playerCount"></span></h3>
-      <p class="hint">Rangez chacun dans sa famille : les membres d'une même famille ne se piochent pas.</p>
+      <p class="hint">Rangez chacun dans sa famille : ses membres ne se piochent pas entre eux.</p>
       <div id="hostPlayers"></div>
 
       <form id="manualForm" class="manual-form hidden">
@@ -140,30 +124,40 @@
       </form>
       <button type="button" id="addManualBtn" class="btn-add">+ Ajouter quelqu'un sans téléphone</button>
 
-      <div class="subsection">
-        <h3>Exclusions</h3>
-        <p class="hint">Pour deux personnes qui ne doivent pas se piocher. Touchez la flèche pour n'interdire qu'un sens.</p>
-        <div id="hostExclusions"></div>
-        <button type="button" id="hostAddExclusion" class="btn-add">+ Ajouter une exclusion</button>
-      </div>
+      <details class="fold">
+        <summary>
+          <span class="fold-title">Exclusions</span>
+          <span class="fold-summary" id="liveExclusionsSummary"></span>
+        </summary>
+        <div class="fold-body">
+          <p class="hint">Pour deux personnes qui ne doivent pas se piocher. Touchez la flèche pour n'interdire qu'un sens.</p>
+          <div id="hostExclusions"></div>
+          <button type="button" id="hostAddExclusion" class="btn-add">+ Ajouter une exclusion</button>
+        </div>
+      </details>
 
-      <div class="subsection">
-        <h3>Options</h3>
-        <label class="option">
-          <span class="option-text">
-            <strong>Pas d'échange croisé</strong>
-            Si Tom offre à Léa, Léa n'offre pas à Tom.
-          </span>
-          <input type="checkbox" id="liveNoReciprocal" role="switch">
-        </label>
-        <label class="option">
-          <span class="option-text">
-            <strong>Une seule grande chaîne</strong>
-            Le jour J, les cadeaux s'offrent l'un après l'autre et la chaîne passe par tout le monde.
-          </span>
-          <input type="checkbox" id="liveChain" role="switch">
-        </label>
-      </div>
+      <details class="fold">
+        <summary>
+          <span class="fold-title">Options</span>
+          <span class="fold-summary" id="liveOptionsSummary"></span>
+        </summary>
+        <div class="fold-body">
+          <label class="option">
+            <span class="option-text">
+              <strong>Pas d'échange croisé</strong>
+              Si Tom offre à Léa, Léa n'offre pas à Tom.
+            </span>
+            <input type="checkbox" id="liveNoReciprocal" role="switch">
+          </label>
+          <label class="option">
+            <span class="option-text">
+              <strong>Une seule grande chaîne</strong>
+              Le jour J, les cadeaux s'offrent l'un après l'autre et la chaîne passe par tout le monde.
+            </span>
+            <input type="checkbox" id="liveChain" role="switch">
+          </label>
+        </div>
+      </details>
     </div>
 
     <div id="hostMessage" class="message hidden" role="alert"></div>
@@ -244,6 +238,7 @@
 
 <script src="tirage.js"></script>
 <script src="recap.js"></script>
+<script src="data.js"></script>
 <script type="module" src="live.js"></script>
 </body>
 </html>

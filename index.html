@@ -36,92 +36,89 @@
 </div>
 
 <div class="container">
-  <header class="masthead">
-    <span class="star" aria-hidden="true">✦</span>
-    <h1>SwapIt</h1>
-    <p class="tagline">Qui offre à qui, tiré au sort en un instant.</p>
-    <a href="live.html" id="liveLink" class="mode-link hidden">Chacun sur son téléphone ? Mode soirée</a>
-  </header>
 
-  <div id="lastYear" class="lastYear hidden">
-    <span class="lastYearText"></span>
-    <button type="button" class="btn-secondary">Éviter les tirages de l'an dernier</button>
-    <button type="button" id="lastDrawToggle" class="btn-text">Voir ce tirage</button>
-    <div id="lastDrawTable" class="draw-table-box hidden"></div>
-  </div>
+  <!-- ============ Accueil ============ -->
+  <section id="viewHome" class="view">
+    <header class="masthead masthead-home">
+      <span class="star" aria-hidden="true">✦</span>
+      <h1>SwapIt</h1>
+      <p class="tagline">Qui offre à qui, tiré au sort en un instant.</p>
+    </header>
 
-  <button type="button" id="editGroups" class="btn-ghost hidden">Modifier les groupes</button>
-
-  <section id="editor">
-    <div class="lists">
-      <p class="lists-label">Vos listes</p>
-      <div id="profileTabs" class="list-tabs" role="tablist" aria-label="Vos listes de participants"></div>
-      <p class="lists-hint">Une liste par groupe (famille, amis…). Chacune garde ses participants, ses réglages et son tirage de l'an dernier, sur ce téléphone.</p>
+    <div class="modes">
+      <a href="#choisir/classique" class="mode-card" id="modeClassic">
+        <span class="mode-icon" aria-hidden="true">
+          <svg viewBox="0 0 48 48"><rect x="15" y="6" width="18" height="34" rx="4"/><path d="M21 34h6"/></svg>
+        </span>
+        <strong>Sur ce téléphone</strong>
+        <span>On se passe le téléphone, chacun découvre son tirage.</span>
+      </a>
+      <a href="#choisir/soiree" class="mode-card hidden" id="modeLive">
+        <span class="mode-icon" aria-hidden="true">
+          <svg viewBox="0 0 48 48"><rect x="5" y="10" width="15" height="28" rx="3.5"/><rect x="28" y="10" width="15" height="28" rx="3.5"/><path d="M22 24h4"/></svg>
+        </span>
+        <strong>Chacun son téléphone</strong>
+        <span>Tout le monde découvre son tirage en même temps.</span>
+      </a>
     </div>
-    <div class="sheet">
-      <div class="list-title-row">
-        <h3 id="profileTitle" class="list-name"></h3>
-        <button type="button" id="renameProfile" class="btn-link">Renommer</button>
+
+    <form id="joinForm" class="join-row hidden">
+      <label for="joinCode">Rejoindre une partie</label>
+      <div class="join-inputs">
+        <input type="text" id="joinCode" class="code-input" maxlength="4" placeholder="CODE"
+               autocomplete="off" autocapitalize="characters" spellcheck="false">
+        <button type="submit" class="btn-secondary">Rejoindre</button>
       </div>
-      <div id="renameRow" class="rename-row hidden">
-        <input type="text" id="profileName" maxlength="40" placeholder="Ex. Noël famille" aria-label="Nom de la liste">
-        <button type="button" id="renameDone" class="btn-secondary">OK</button>
-        <button type="button" id="deleteProfile" class="btn-link danger hidden">Supprimer cette liste</button>
-      </div>
-      <p class="hint">
-        Un groupe par foyer, noms séparés par des virgules&nbsp;: les membres d'un même groupe ne se piochent pas entre eux.
-        Pour éviter de retomber sur la même personne, notez entre parenthèses qui elle avait piochée l'an dernier, par exemple <strong>Papa (Tom)</strong>.
+    </form>
+
+    <div class="home-section">
+      <h2 class="section-title">Mes groupes</h2>
+      <ul id="groupList" class="row-list"></ul>
+      <p id="groupsEmpty" class="empty-note hidden">
+        Les groupes que vous menez (famille, amis…) apparaîtront ici, avec leurs participants, leurs réglages et leurs tirages passés.
       </p>
-
-      <div id="groups"></div>
-
-      <button type="button" id="addGroup" class="btn-add">+ Ajouter un groupe</button>
-
-      <div class="subsection">
-        <h3>Exclusions</h3>
-        <p class="hint">
-          Pour deux personnes de groupes différents qui ne doivent pas se piocher.
-          Touchez la flèche pour n'interdire qu'un sens.
-        </p>
-        <div id="exclusions"></div>
-        <datalist id="participantNames"></datalist>
-        <button type="button" id="addExclusion" class="btn-add">+ Ajouter une exclusion</button>
-      </div>
-
-      <div class="subsection">
-        <h3>Options</h3>
-        <label class="option">
-          <span class="option-text">
-            <strong>Pas d'échange croisé</strong>
-            Si Tom offre à Léa, Léa n'offre pas à Tom.
-          </span>
-          <input type="checkbox" id="optNoReciprocal" role="switch">
-        </label>
-        <label class="option">
-          <span class="option-text">
-            <strong>Une seule grande chaîne</strong>
-            Le jour J, les cadeaux s'offrent l'un après l'autre et la chaîne passe par tout le monde.
-          </span>
-          <input type="checkbox" id="optChain" role="switch">
-        </label>
-      </div>
     </div>
 
-<button type="button" id="draw" class="btn-primary">Faire le tirage</button>
+    <div class="home-section" id="historySection">
+      <h2 class="section-title">Historique</h2>
+      <ul id="historyList" class="row-list"></ul>
+      <button type="button" id="historyMore" class="btn-text hidden"></button>
+      <p id="historyEmpty" class="empty-note hidden">Tous vos tirages, dans les deux modes, seront rangés ici.</p>
+    </div>
   </section>
 
-  <div id="message" class="message hidden" role="alert"></div>
+  <!-- ============ Choix du groupe ============ -->
+  <section id="viewChoose" class="view hidden">
+    <a href="#" class="back-link">‹ Accueil</a>
+    <h1 class="view-title" id="chooseTitle"></h1>
+    <p class="view-sub">Pour quel groupe&nbsp;?</p>
+    <ul id="chooseList" class="row-list"></ul>
+    <button type="button" id="chooseNew" class="btn-primary">+ Nouveau groupe</button>
+  </section>
 
-  <section id="participants" class="hidden">
-    <h2>À qui j'offre&nbsp;?</h2>
-    <p class="hint">Touche ton étiquette, puis touche-la encore pour découvrir ton tirage.</p>
-    <p id="chainHint" class="chainHint hidden">
-      Le jour J, une personne commence par offrir son cadeau. Celle qui vient de le recevoir offre le sien, et ainsi de suite jusqu'à boucler la chaîne.
-    </p>
-    <div id="participantList"></div>
-    <p id="progress" class="progress"></p>
-    <button type="button" id="recapBtn" class="btn-ghost recap-classic">Voir tous les tirages</button>
-    <div id="recapTable" class="draw-table-box hidden"></div>
+  <!-- ============ Détail d'un groupe ============ -->
+  <section id="viewGroup" class="view hidden">
+    <a href="#" class="back-link">‹ Accueil</a>
+    <div class="group-head">
+      <h1 class="view-title" id="groupName"></h1>
+      <button type="button" id="groupRename" class="btn-link light">Renommer</button>
+    </div>
+    <form id="groupRenameForm" class="rename-inline hidden">
+      <input type="text" id="groupRenameInput" maxlength="40" aria-label="Nom du groupe">
+      <button type="submit" class="btn-secondary">OK</button>
+    </form>
+    <p class="view-sub" id="groupMembers"></p>
+
+    <div class="group-actions">
+      <a id="groupClassic" class="btn-primary as-button">Tirer sur ce téléphone</a>
+      <a id="groupLive" class="btn-ghost as-button hidden">Lancer une soirée</a>
+    </div>
+
+    <h2 class="section-title">Tirages</h2>
+    <ul id="groupHistory" class="row-list"></ul>
+    <p id="groupHistoryEmpty" class="empty-note hidden">Aucun tirage pour l'instant.</p>
+
+    <button type="button" id="groupDelete" class="btn-text danger-text">Supprimer ce groupe</button>
   </section>
 </div>
 
@@ -139,11 +136,12 @@
 
 <script src="tirage.js"></script>
 <script src="recap.js"></script>
-<script src="script.js"></script>
+<script src="data.js"></script>
+<script src="home.js"></script>
 <script type="module">
-  // Le lien vers le mode soirée n'apparaît que si Firebase est configuré
+  // Le mode « Chacun son téléphone » n'apparaît que si Firebase est configuré
   import { firebaseConfig } from "./firebase-config.js";
-  if (firebaseConfig) document.getElementById("liveLink").classList.remove("hidden");
+  if (firebaseConfig) window.enableLiveMode();
 </script>
 <script>
   // Service worker (chemin relatif : fonctionne aussi dans un sous-dossier, ex. GitHub Pages)
